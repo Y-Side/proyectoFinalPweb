@@ -84,7 +84,7 @@ BookManager/
 
 | Clase | Responsabilidad |
 |---|---|
-| `Database` | Crear y devolver la conexión PDO (`ERRMODE_EXCEPTION`, `utf8mb4`, `FETCH_ASSOC`) a partir de `database.local.php` |
+| `Database` | **Implementada (1.4).** Lee `config/database.local.php` en el constructor y `getConnection()` devuelve un PDO (`ERRMODE_EXCEPTION`, `FETCH_ASSOC`, sin emulación de sentencias preparadas, `utf8mb4`), reutilizado dentro de la misma instancia. No captura excepciones: las gestionan los controladores. Uso: `require_once __DIR__ . '/../config/Database.php'; $db = (new Database())->getConnection();` |
 | `Tienda` | Propiedades privadas de la tienda, constructor, getters y métodos CRUD (`listar`, `buscarPorId`, `crear`, `actualizar`, `eliminar`, `tieneReferencias`), todos con consultas preparadas |
 | `Titulo` | Propiedades privadas del libro, constructor, getters y métodos CRUD con consultas preparadas. El listado incluye `nombre_pub` mediante `JOIN` |
 | `Publicador` | Consultar las editoriales disponibles (`listar`, `existe`) para el selector de títulos |
@@ -179,7 +179,7 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 - [x] 1.1 Preparar MySQL e importar la base de datos.
 - [x] 1.2 Simplificar la estructura del proyecto.
 - [x] 1.3 Configurar `.gitignore` y credenciales.
-- [ ] 1.4 Implementar `Database.php` y probar PDO.
+- [x] 1.4 Implementar `Database.php` y probar PDO.
 
 ### Fase 2 — CRUD de tiendas
 

@@ -388,3 +388,53 @@ composer install --no-dev --optimize-autoloader
 
 1. Instalar Composer: con el instalador oficial para Windows (`Composer-Setup.exe`, de getcomposer.org) o descargando `composer.phar` y comprobando su checksum SHA-256 publicado.
 2. Habilitar `extension=openssl` en el `php.ini` activo, con respaldo previo y el mismo procedimiento usado para `pdo_mysql` (sección 12). El instalador y las descargas de Composer la necesitan.
+
+## 18. Clase `Database` (tarea 1.4)
+
+### 18.1 Responsabilidad
+
+`config/Database.php` administra la conexión PDO de la aplicación. Es la única clase que lee `config/database.local.php`.
+
+| Elemento | Detalle |
+|---|---|
+| Propiedades privadas | `host` (string), `port` (int), `dbname`, `username`, `password`, `charset` (string), `connection` (`?PDO`, inicialmente `null`) |
+| `__construct()` | Carga `__DIR__ . '/database.local.php'`. Si no existe, lanza `RuntimeException` con un mensaje que no expone credenciales |
+| `getConnection(): PDO` | Construye `mysql:host=…;port=…;dbname=…;charset=…` y crea el PDO con `ERRMODE_EXCEPTION`, `FETCH_ASSOC` por defecto y `EMULATE_PREPARES = false`. Si ya hay conexión en la instancia, devuelve la misma |
+| Errores | No usa `die()`, `exit()` ni `echo`. Las excepciones (`RuntimeException` y `PDOException`) se propagan a las páginas o los controladores |
+| Convenciones | `declare(strict_types=1)`, sin namespaces, sin Composer y sin Singleton |
+
+### 18.2 Uso
+
+```php
+require_once __DIR__ . '/config/Database.php';
+
+$database = new Database();
+$db = $database->getConnection();
+
+$stmt = $db->prepare('SELECT nombre_tienda FROM tiendas WHERE id_tienda = ?');
+$stmt->execute([$idTienda]);
+$tienda = $stmt->fetch(); // array asociativo o false
+```
+
+Ajuste la ruta del `require_once` según la ubicación del archivo. Desde `models/` o `controllers/` sería `__DIR__ . '/../config/Database.php'`. Cada `new Database()` abre su propia conexión al llamar a `getConnection()`. Para reutilizarla, comparta la misma instancia o el mismo objeto PDO.
+
+### 18.3 Resultado de las pruebas (2026-12-03)
+
+Prueba temporal fuera del repositorio (ya eliminada), que usó solo la clase `Database` y consultas con `prepare()` + `execute()`. No se escribió ningún dato.
+
+| Verificación | Resultado |
+|---|---|
+| `php -l config/Database.php` | Sin errores de sintaxis |
+| Instanciación; propiedades privadas y tipadas; métodos públicos `__construct` y `getConnection` | Correcto |
+| `getConnection()` devuelve `PDO` (driver `mysql`) | Correcto |
+| `ATTR_ERRMODE` / `ATTR_DEFAULT_FETCH_MODE` | `ERRMODE_EXCEPTION` / `FETCH_ASSOC` |
+| `ATTR_EMULATE_PREPARES` | `0` (desactivado; con `true` devuelve `1`). Las sentencias preparadas son nativas: los contadores `Com_stmt_prepare` y `Com_stmt_execute` del servidor aumentan con cada consulta |
+| `CURRENT_USER()` / `SELECT 1` / `DATABASE()` / charset | `bookmanager_app@%` / `1` / `dblibreria` / `utf8mb4` |
+| Tablas en `information_schema` | 11 |
+| `tiendas` / `titulos` / `publicadores` | 7 / 18 / 3 |
+| Total de registros | 313 (intactos) |
+| Consulta preparada con parámetro y `JOIN` (`BU1032`) | Array asociativo: `Algodata Infosystems` |
+| Dos llamadas a `getConnection()` en la misma instancia | Mismo objeto PDO |
+| Instancias distintas | Conexiones distintas (no es Singleton) |
+| Sin `database.local.php`, en una copia aislada | `RuntimeException` con un mensaje claro |
+| Fallo de conexión con datos ficticios, en una copia aislada | `PDOException` propagada. El mensaje y la traza **no** contienen la contraseña |
