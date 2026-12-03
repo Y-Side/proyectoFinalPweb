@@ -171,14 +171,33 @@ Procedimiento seguido en este equipo (BM-F1-01-A):
 | Archivo | Versionado | Contenido |
 |---|---|---|
 | `.env.example` | Sí | Solo placeholders (`cambiar_password_root`, `cambiar_password_app`) |
-| `.env` | **No** | Credenciales reales generadas localmente |
+| `.env` | **No** | Credenciales reales de Docker: root y usuario de aplicación |
 | `compose.yaml` | Sí | Solo referencias `${VARIABLE}`, sin contraseñas |
+| `config/database.example.php` | Sí | Plantilla de conexión de la aplicación con `'password' => 'YOUR_PASSWORD'` |
+| `config/database.local.php` | **No** | Conexión real de la aplicación (`bookmanager_app`, **nunca root**). La leerá `Database.php` (tarea 1.4) |
 
 - Las contraseñas de `.env` se generaron con `random_bytes()` de PHP (48 caracteres hexadecimales cada una) sin mostrarlas en pantalla. Las contraseñas de `root` y de `bookmanager_app` son distintas.
-- `.env` y `config/database.local.php` están excluidos temporalmente mediante `.git/info/exclude`, comprobado con `git check-ignore`. El `.gitignore` definitivo se creará en la tarea 1.3.
-- Para crear un entorno nuevo: copie `.env.example` como `.env` y reemplace los placeholders por valores seguros **antes** del primer `docker compose up`.
+- **Tarea 1.3 (2026-12-03):** `.gitignore` excluye `/.env`, `/.env.local`, `/config/database.local.php`, respaldos, dependencias generadas, logs, carpetas de editores y archivos del sistema operativo. Comprobado con `git check-ignore --no-index`. Las reglas temporales de `.git/info/exclude` (BM-F1-01-A y BM-F1-02) siguen ahí pero ya son redundantes.
+- `config/database.local.php` se generó con un script temporal a partir de `MYSQL_DATABASE`, `MYSQL_USER` y `MYSQL_PASSWORD` de `.env`, sin mostrar la contraseña. Los dos archivos de configuración pasan `php -l` y la conexión PDO con `database.local.php` funciona.
+- Para crear un entorno nuevo:
+  1. Copie `.env.example` como `.env` y reemplace los placeholders **antes** del primer `docker compose up`.
+  2. Copie `config/database.example.php` como `config/database.local.php` y ponga en `password` el mismo valor que `MYSQL_PASSWORD`.
+- En producción (InfinityFree), `database.local.php` se crea **directamente en el servidor** con el host, el usuario, la contraseña y la base que asigne el hosting. El puerto será el que indique el panel (normalmente 3306).
 - MySQL solo lee las variables `MYSQL_*` al inicializar un volumen vacío. Si cambia las contraseñas en `.env` con el volumen ya creado, el cambio no surte efecto: hay que cambiarlas también dentro de MySQL con `ALTER USER`.
 - No ejecute comandos que impriman las variables resueltas, como `docker compose config` sin `--quiet`, `docker inspect` sobre `Config.Env` o `env` dentro del contenedor.
+
+### 13.1 Protección HTTP (`.htaccess`)
+
+| Archivo | Regla | Efecto previsto en Apache 2.4 |
+|---|---|---|
+| `config/.htaccess` | `Require all denied` | Deniega cualquier petición HTTP a `config/` |
+| `.htaccess` (raíz) | `<FilesMatch "^\.">` | Deniega los archivos ocultos: `.env`, `.env.example`, `.gitignore`, `.htaccess` |
+| `.htaccess` (raíz) | `<FilesMatch>` para `compose.yaml`, `docker-compose.yml`, `Dockerfile` y `.dockerignore` | Deniega los archivos de Docker |
+| `.htaccess` (raíz) | `RedirectMatch 404 /\.git(/\|$)` | Responde 404 para `.git/` y su contenido |
+
+- El `.htaccess` raíz **no tiene reglas de enrutamiento** y no afecta a `assets/`, `views/` ni `index.php`.
+- **Limitación:** `.htaccess` **solo lo interpreta Apache**. El servidor integrado de PHP (`php -S`) lo ignora, así que en local con `php -S` estas rutas **sí** son accesibles. Su efectividad se comprobará en Apache/InfinityFree durante el despliegue (fase 5). Por ejemplo, `/config/database.local.php`, `/.env` y `/.git/HEAD` deben responder 403 o 404.
+- Los `.htaccess` vacíos de `models/`, `controllers/`, `includes/` y `views/` se configurarán cuando se implementen esas capas.
 
 ## 14. Resultado de la prueba preliminar de conexión
 
@@ -235,10 +254,13 @@ El archivo de respaldo no debe versionarse si contiene datos sensibles.
 | Servidor MySQL | Resuelto | — |
 | `pdo_mysql` | Resuelto | — |
 | Repositorio Git | Resuelto (rama `feature/project-setup`, sin commits) | — |
-| `.gitignore` definitivo | Pendiente por planificación | Tarea 1.3 |
-| **Composer** (BM-F1-02) | **Bloqueado.** Composer no está instalado y la extensión `openssl` de PHP está deshabilitada | Ver sección 17.13 |
+| `.gitignore` definitivo | Resuelto en la tarea 1.3 | — |
+| Composer (BM-F1-02) | **Descartado.** La arquitectura simplificada no usa Composer (`docs/Plan.md`) | — |
+| Verificación de `.htaccess` | Pendiente: requiere Apache | Fase 5 (InfinityFree) |
 
 ## 17. Composer y autoloading PSR-4
+
+> **Sección obsoleta (histórico).** La tarea 1.2 simplificó la arquitectura y descartó Composer: las clases se cargan con `require_once` y `__DIR__`. Se conserva solo como registro de la tarea BM-F1-02.
 
 > Sección añadida en la tarea **BM-F1-02** (2026-12-03). `composer.json` está creado y validado de forma estática, pero **las verificaciones funcionales siguen pendientes** porque Composer no está disponible en el equipo (17.13).
 

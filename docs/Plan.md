@@ -168,8 +168,8 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 | XSS | `htmlspecialchars($valor, ENT_QUOTES, 'UTF-8')` en toda salida |
 | CSRF | Token en `$_SESSION`, campo oculto en cada formulario POST, comparado con `hash_equals()` |
 | Escritura por GET | Crear, editar y eliminar solo por `POST` |
-| Credenciales | `config/database.local.php` y `.env` fuera de Git. `database.example.php` sin datos reales |
-| Archivos internos | `.htaccess` que deniega el acceso directo a `config/`, `models/`, `controllers/`, `includes/` y `database/` |
+| Credenciales | `config/database.local.php` (usuario `bookmanager_app`) y `.env` excluidos en `.gitignore`. `database.example.php` y `.env.example` solo tienen placeholders (ver `docs/entorno-desarrollo.md`, sección 13) |
+| Archivos internos | `config/.htaccess` con `Require all denied`, y `.htaccess` raíz que bloquea archivos ocultos (`.env`), `.git/` y archivos de Docker. Se agregarán reglas para `models/`, `controllers/`, `includes/` y `database/` en sus tareas. **Solo funciona en Apache**: se verificará en InfinityFree |
 | Errores | En producción no se muestran mensajes internos de PDO al usuario |
 
 ## 9. Plan de implementación
@@ -178,7 +178,7 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 
 - [x] 1.1 Preparar MySQL e importar la base de datos.
 - [x] 1.2 Simplificar la estructura del proyecto.
-- [ ] 1.3 Configurar `.gitignore` y credenciales.
+- [x] 1.3 Configurar `.gitignore` y credenciales.
 - [ ] 1.4 Implementar `Database.php` y probar PDO.
 
 ### Fase 2 — CRUD de tiendas

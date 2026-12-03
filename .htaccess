@@ -1,0 +1,16 @@
+# BookManager: protección de archivos privados (Apache 2.4).
+# No contiene reglas de enrutamiento.
+# El servidor integrado de PHP (php -S) no interpreta este archivo.
+
+# Archivos ocultos: .env, .env.example, .gitignore, .htaccess, etc.
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+# Archivos de Docker
+<FilesMatch "^(compose|docker-compose)\.ya?ml$|^Dockerfile$|^\.dockerignore$">
+    Require all denied
+</FilesMatch>
+
+# Metadatos de Git (directorio .git/ y su contenido)
+RedirectMatch 404 /\.git(/|$)
