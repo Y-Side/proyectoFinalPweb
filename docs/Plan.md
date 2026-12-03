@@ -1,0 +1,271 @@
+# BookManager — Plan del proyecto
+
+**Sistema de gestión de librería** · Proyecto académico individual
+PHP 8.x (POO) · PDO · MySQL · Bootstrap 5 · Git/GitHub · InfinityFree
+
+> **Versión 2.0 (2026-12-03): arquitectura simplificada.** Sustituye al plan 1.0, que proponía MVC con servicios, entidades, validadores, excepciones, router propio, Composer y PHPUnit. Esa complejidad no es necesaria para cumplir los requerimientos ni la rúbrica de 20 puntos. El plan 1.0 se conserva fuera del repositorio en `../respaldos/Plan.original-2026-12-03.md`.
+
+---
+
+## 1. Objetivo
+
+Construir una aplicación web con un dashboard y dos CRUD completos, **tiendas** y **títulos**, sobre la base de datos `dblibreria`. El formulario de títulos tiene un selector de editoriales (`publicadores`). La aplicación se publica en InfinityFree.
+
+El objetivo es **cumplir los requerimientos y la rúbrica del profesor** con código claro y seguro, sin sobreingeniería.
+
+## 2. Arquitectura
+
+MVC sencillo en PHP puro, sin frameworks ni Composer.
+
+| Capa | Ubicación | Responsabilidad |
+|---|---|---|
+| Configuración | `config/` | Conexión PDO y credenciales |
+| Modelos | `models/` | Clases con propiedades privadas, constructor y métodos CRUD con consultas preparadas |
+| Controladores | `controllers/` | Recibir formularios, validar, llamar a los modelos, gestionar errores y redirecciones |
+| Vistas | `views/` | Tablas y formularios con Bootstrap 5 |
+| Plantilla | `includes/` | Cabecera, menú lateral y pie comunes |
+
+**Flujo de una petición:**
+
+```text
+Navegador → views/<modulo>/<accion>.php → Controller → Modelo → Database (PDO) → MySQL
+                         ↑                                                         |
+                         └───────────── datos / errores / redirección ─────────────┘
+```
+
+Cada vista incluye su controlador con `require_once __DIR__ . '/...'`. No hay router ni autoloader: las clases se cargan con `require_once` y rutas basadas en `__DIR__`.
+
+Fuera del alcance, por decisión del autor: Composer, PHPUnit, capa de servicios, entidades separadas, validadores separados, excepciones personalizadas y router propio.
+
+## 3. Estructura del proyecto
+
+```text
+BookManager/
+├── assets/
+│   ├── css/
+│   ├── js/
+│   ├── img/
+│   └── vendor/            ← plantilla Bootstrap 5 (p. ej. AdminLTE)
+├── config/
+│   ├── Database.php
+│   ├── database.example.php   ← plantilla de credenciales (versionada)
+│   └── database.local.php     ← credenciales reales (NO versionada)
+├── models/
+│   ├── Tienda.php
+│   ├── Titulo.php
+│   └── Publicador.php
+├── controllers/
+│   ├── TiendaController.php
+│   └── TituloController.php
+├── views/
+│   ├── tiendas/  index.php · crear.php · editar.php · eliminar.php
+│   └── titulos/  index.php · crear.php · editar.php · eliminar.php
+├── includes/
+│   ├── header.php
+│   ├── sidebar.php
+│   └── footer.php
+├── database/
+│   ├── dblibreria.sql
+│   └── README.md
+├── docs/
+│   ├── Plan.md
+│   ├── modelo-datos.md
+│   ├── entorno-desarrollo.md
+│   └── evidencias/
+├── .env / .env.example    ← credenciales de Docker (MySQL local)
+├── .gitignore
+├── .htaccess
+├── compose.yaml           ← MySQL 8.4 local (solo desarrollo)
+├── index.php              ← dashboard / página de inicio
+└── README.md
+```
+
+## 4. Responsabilidades de las clases
+
+| Clase | Responsabilidad |
+|---|---|
+| `Database` | Crear y devolver la conexión PDO (`ERRMODE_EXCEPTION`, `utf8mb4`, `FETCH_ASSOC`) a partir de `database.local.php` |
+| `Tienda` | Propiedades privadas de la tienda, constructor, getters y métodos CRUD (`listar`, `buscarPorId`, `crear`, `actualizar`, `eliminar`, `tieneReferencias`), todos con consultas preparadas |
+| `Titulo` | Propiedades privadas del libro, constructor, getters y métodos CRUD con consultas preparadas. El listado incluye `nombre_pub` mediante `JOIN` |
+| `Publicador` | Consultar las editoriales disponibles (`listar`, `existe`) para el selector de títulos |
+| `TiendaController` / `TituloController` | Recibir los datos de los formularios, validarlos, verificar CSRF, invocar al modelo, preparar los mensajes de error o éxito y redirigir |
+
+Las vistas solo muestran datos. Nunca ejecutan SQL.
+
+## 5. Reglas generales del proyecto
+
+1. Usar POO con **propiedades privadas**.
+2. Usar **PDO con sentencias preparadas** en todas las consultas (`prepare()` + `execute()`).
+3. Cargar las clases con `require_once` y `__DIR__`.
+4. **Validar los formularios en PHP**, en el controlador.
+5. No permitir **precios negativos**.
+6. No permitir **nombres de tienda vacíos**.
+7. **Cargar las editoriales desde la base de datos** y comprobar en el servidor que la elegida existe.
+8. **Mantener los identificadores originales al editar** (no se pueden modificar).
+9. **Impedir eliminaciones que dejen referencias huérfanas.**
+10. **Escapar los datos al renderizar HTML** con `htmlspecialchars()`.
+11. Proteger los formularios de escritura con un **token CSRF**.
+12. **No versionar credenciales.**
+13. **Impedir el acceso HTTP directo** a `config/` y a otros archivos internos (`.htaccess`).
+14. Usar exclusivamente **datos de demostración**.
+15. **No modificar el esquema SQL** sin autorización.
+16. **No agregar funcionalidades** que el profesor no solicite.
+
+## 6. Alcance funcional
+
+| Módulo | Contenido |
+|---|---|
+| Dashboard | Página de inicio con un resumen (totales de tiendas, títulos y editoriales) y navegación |
+| Tiendas | Listar, crear, editar y eliminar |
+| Títulos | Listar (con el nombre de la editorial), crear y editar con selector de editoriales, y eliminar |
+| Publicadores | Solo lectura: alimentan el selector de títulos |
+
+**Fuera del alcance:** usuarios y roles, CRUD de editoriales y autores, ventas, inventario, pagos, API REST, reportes PDF desde el sistema, búsqueda y paginación.
+
+### Requerimientos
+
+| ID | Requerimiento |
+|---|---|
+| RF-01 | Dashboard con navegación entre Inicio, Tiendas y Títulos |
+| RF-02 | Mensajes de éxito y de error, y errores de validación junto a cada campo |
+| RF-03 | Confirmación antes de eliminar (vista `eliminar.php`) |
+| RF-04 | CRUD de tiendas, con campos obligatorios, sin identificadores duplicados, con aviso si la tienda no existe y bloqueo de eliminaciones con referencias |
+| RF-05 | CRUD de títulos, con precio ≥ 0 o vacío, campos obligatorios, sin identificadores duplicados y bloqueo de eliminaciones con referencias |
+| RF-06 | Selector de editoriales cargado desde `publicadores`, con la editorial actual preseleccionada al editar |
+| RNF | PHP 8.x, POO, PDO preparado, Bootstrap 5 adaptable, sin credenciales expuestas, protección contra SQL injection, XSS y CSRF, GitHub e InfinityFree |
+
+## 7. Base de datos
+
+Ver los detalles en `docs/modelo-datos.md` y `database/README.md`.
+
+- **Fuente de verdad:** `database/dblibreria.sql`, un volcado de phpMyAdmin de 2008 con 313 registros de ejemplo (7 tiendas, 18 títulos y 3 editoriales), importado el 2026-12-03. El esquema es idéntico al de la reconstrucción provisional anterior, así que **el plan no cambia**.
+- 11 tablas MyISAM `latin1`, **sin claves foráneas** ni `AUTO_INCREMENT`.
+- Los datos originales tienen inconsistencias en tablas auxiliares (ventas huérfanas, autores mal escritos). **No se corrigen** porque BookManager no modifica esas tablas.
+- Identificadores `VARCHAR` asignados manualmente: `id_tienda` (4), `id_titulo` (6), `id_pub` (4).
+- `titulos.precio` es `DOUBLE NULL`, y `notas`, `fecha_pub` y `contrato` son obligatorias.
+
+### Decisiones vigentes (D1–D9)
+
+| ID | Decisión |
+|---|---|
+| D1 | **Cerrada:** se usa el volcado de phpMyAdmin como fuente de verdad (esquema idéntico al reconstruido) |
+| D2 | `precio` admite `NULL` ("sin precio"). Si tiene valor, debe ser ≥ 0 |
+| D3 | `precio` y `avance` como `?float`. Formatear a 2 decimales al mostrar (los `DOUBLE` tienen límites de precisión) |
+| D4 | `contrato` como `string` (`VARCHAR(1)`), sin convertirlo a booleano |
+| D5 | `notas` admite `''`, nunca `NULL` |
+| D6 | Identificadores: obligatorios y con longitud máxima real, sin patrones inventados |
+| D7 | Rechazar la eliminación si hay referencias. **Tiendas:** `ventas`, `descuento`, `detalle_venta`. **Títulos:** `detalle_venta`, `titulo_autor`, `derechos` |
+| D8 | Identificadores inmutables al editar |
+| D9 | Conservar MyISAM, sin claves foráneas |
+
+En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en los controladores** y **las comprobaciones de D7 son métodos de los modelos**. Estas comprobaciones en PHP no equivalen a claves foráneas ni a transacciones (ver `docs/modelo-datos.md`, sección 22.1).
+
+## 8. Seguridad
+
+| Riesgo | Medida |
+|---|---|
+| SQL injection | Solo `prepare()` + `execute()` con parámetros. Nunca concatenar datos del usuario en SQL |
+| XSS | `htmlspecialchars($valor, ENT_QUOTES, 'UTF-8')` en toda salida |
+| CSRF | Token en `$_SESSION`, campo oculto en cada formulario POST, comparado con `hash_equals()` |
+| Escritura por GET | Crear, editar y eliminar solo por `POST` |
+| Credenciales | `config/database.local.php` y `.env` fuera de Git. `database.example.php` sin datos reales |
+| Archivos internos | `.htaccess` que deniega el acceso directo a `config/`, `models/`, `controllers/`, `includes/` y `database/` |
+| Errores | En producción no se muestran mensajes internos de PDO al usuario |
+
+## 9. Plan de implementación
+
+### Fase 1 — Configuración
+
+- [x] 1.1 Preparar MySQL e importar la base de datos.
+- [x] 1.2 Simplificar la estructura del proyecto.
+- [ ] 1.3 Configurar `.gitignore` y credenciales.
+- [ ] 1.4 Implementar `Database.php` y probar PDO.
+
+### Fase 2 — CRUD de tiendas
+
+- [ ] 2.1 Implementar el modelo `Tienda`.
+- [ ] 2.2 Implementar `TiendaController`.
+- [ ] 2.3 Implementar el listado.
+- [ ] 2.4 Implementar la creación.
+- [ ] 2.5 Implementar la edición.
+- [ ] 2.6 Implementar la eliminación.
+- [ ] 2.7 Probar el CRUD completo.
+
+### Fase 3 — CRUD de títulos
+
+- [ ] 3.1 Implementar el modelo `Publicador`.
+- [ ] 3.2 Implementar el modelo `Titulo`.
+- [ ] 3.3 Implementar `TituloController`.
+- [ ] 3.4 Implementar el listado.
+- [ ] 3.5 Implementar la creación con selector de editoriales.
+- [ ] 3.6 Implementar la edición.
+- [ ] 3.7 Implementar la eliminación.
+- [ ] 3.8 Probar el CRUD completo.
+
+### Fase 4 — Dashboard
+
+- [ ] 4.1 Integrar una plantilla Bootstrap 5.
+- [ ] 4.2 Implementar header, sidebar y footer.
+- [ ] 4.3 Implementar la página de inicio.
+- [ ] 4.4 Unificar las vistas y la navegación.
+
+### Fase 5 — Entrega
+
+- [ ] 5.1 Realizar las pruebas finales y la revisión de seguridad.
+- [ ] 5.2 Subir el proyecto a GitHub.
+- [ ] 5.3 Importar la base de datos en InfinityFree.
+- [ ] 5.4 Desplegar la aplicación.
+- [ ] 5.5 Verificar la URL pública.
+- [ ] 5.6 Preparar el PDF de entrega (2-3 páginas).
+
+## 10. Pruebas
+
+Pruebas manuales documentadas con capturas en `docs/evidencias/`. Casos mínimos por módulo:
+
+- Listar, crear, editar y eliminar un registro válido. **Las 7 tiendas y 17 de los 18 títulos originales tienen referencias**: para probar una eliminación correcta, crear primero un registro de prueba y eliminarlo.
+- Intentar eliminar un registro original con referencias (por ejemplo, la tienda `7066` o el título `BU1032`) → bloqueado con un mensaje.
+- Mostrar los títulos sin precio (`MC3026`, `PC9999`) como "Sin precio", y editar `MC3026`, que tiene `notas` vacías.
+- Comprobar que nombres con `'` o `&` (`Barnum's`, `News & Brews`) se muestran y guardan correctamente.
+- Crear con el nombre de tienda vacío → error.
+- Crear un título con precio negativo → error. Precio vacío → se guarda `NULL`.
+- Crear con un identificador duplicado (también en minúsculas) → error.
+- Elegir una editorial inexistente manipulando el formulario → error.
+- Enviar un formulario sin token CSRF o con uno inválido → rechazado.
+- Escribir `<script>` en un campo de texto → se muestra escapado.
+
+## 11. Despliegue en InfinityFree
+
+**Se suben a `htdocs/`:** `assets/`, `config/` (con un `database.local.php` que tenga las credenciales remotas, creado directamente en el servidor), `models/`, `controllers/`, `views/`, `includes/`, `.htaccess` e `index.php`.
+
+**No se suben:** `.git/`, `docs/`, `database/`, `compose.yaml`, `.env`, `.env.example`, `.gitignore` ni `README.md`.
+
+Pasos:
+
+1. Crear la cuenta y el sitio.
+2. Comprobar la versión de PHP y que PDO MySQL esté disponible.
+3. Crear la base de datos remota (el host **no** es `localhost`).
+4. Importar `dblibreria.sql` desde phpMyAdmin, seleccionando antes la base asignada.
+5. Subir los archivos.
+6. Crear la configuración remota.
+7. Desactivar la visualización de errores.
+8. Probar los dos CRUD y el selector.
+9. Comprobar que `config/` no es accesible por HTTP.
+10. Hacer capturas y publicar la URL en el `README.md`.
+
+## 12. Entrega y rúbrica (20 puntos)
+
+| Criterio | Puntos | Evidencia |
+|---|---:|---|
+| Arquitectura POO | 5 | Clases `Database`, `Tienda`, `Titulo`, `Publicador` y controladores, con propiedades privadas, constructores y separación MVC |
+| Seguridad PDO | 3 | Todas las consultas con `prepare()` y `execute()` |
+| Funcionalidad CRUD | 5 | Crear, leer, actualizar y eliminar tiendas y títulos, con el selector de editoriales |
+| Interfaz UI/UX | 2 | Dashboard Bootstrap 5, menú lateral, tablas y formularios |
+| Despliegue y entrega | 5 | URL pública, MySQL remoto, repositorio en GitHub y PDF |
+
+**PDF (2-3 páginas):**
+
+1. Descripción, tecnologías y arquitectura POO.
+2. Capturas del dashboard y de los CRUD.
+3. Capturas de InfinityFree, la base de datos, el repositorio y la URL pública.
+
+No incluir contraseñas ni credenciales en las capturas.
