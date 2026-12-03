@@ -1,0 +1,33 @@
+# BookManager: infraestructura local de base de datos (BM-F1-01-A).
+# PHP se ejecuta directamente en Windows; aquí solo se define MySQL.
+# Las credenciales se leen del archivo .env local (no versionado). Ver .env.example.
+name: bookmanager
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: bookmanager-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Defina MYSQL_ROOT_PASSWORD en .env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-dblibreria}
+      MYSQL_USER: ${MYSQL_USER:?Defina MYSQL_USER en .env}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Defina MYSQL_PASSWORD en .env}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      # Se conecta por TCP para no dar por sano al servidor temporal de inicialización.
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -u root --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  mysql_data:
+    name: bookmanager_mysql_data
