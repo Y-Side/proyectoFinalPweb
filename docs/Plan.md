@@ -87,7 +87,7 @@ BookManager/
 |---|---|
 | `Database` | **Implementada (1.4).** Lee `config/database.local.php` en el constructor y `getConnection()` devuelve un PDO (`ERRMODE_EXCEPTION`, `FETCH_ASSOC`, sin emulación de sentencias preparadas, `utf8mb4`), reutilizado dentro de la misma instancia. No captura excepciones: las gestionan los controladores. Uso: `require_once __DIR__ . '/../config/Database.php'; $db = (new Database())->getConnection();` |
 | `Tienda` | **Implementada (2.1).** CRUD de la tabla `tiendas` con consultas preparadas y parámetros nombrados. Recibe el PDO por el constructor (`new Tienda($db)`) y no crea su propia conexión. Tiene 8 propiedades privadas, una por columna real (`idTienda`, `nombreTienda`, `direccTienda`, `ciudad`, `estado`, `pais`, `codPostal`, `terminos`), que se asignan con un método privado antes de `create()`/`update()`. Métodos: `getAll()` (ordenado por nombre), `getById()` (o `null`), `create()` (con el `id_tienda` manual), `update()` (no cambia la PK), `delete()` (`false` si no existe o tiene referencias), `exists()` y `hasReferences()` (comprueba `ventas`, `descuento` y `detalle_venta`). Ver la sección 4.1 |
-| `Titulo` | Propiedades privadas del libro, constructor, getters y métodos CRUD con consultas preparadas. El listado incluye `nombre_pub` mediante `JOIN` |
+| `Titulo` | **Implementado (3.2).** CRUD de la tabla `titulos` con consultas preparadas y parámetros nombrados. Recibe el PDO por el constructor (`new Titulo($db)`). Tiene 10 propiedades privadas tipadas, una por columna (`precio` y `avance` `?float`, `totalVentas` `?int`, `contrato` `string`). Métodos: `getAll()` (con `LEFT JOIN publicadores` para `nombre_pub`, ordenado por título), `getById()`, `create()`, `update()` (no cambia la PK, sí el publicador), `delete()`, `exists()` y `hasReferences()`. Ver la sección 4.9 |
 | `Publicador` | **Implementado (3.1).** Solo consulta la tabla `publicadores` (`id_pub`, `nombre_pub`, `ciudad`, `estado`). Recibe el PDO por el constructor (`new Publicador($db)`). `getAll()` devuelve los publicadores ordenados por `nombre_pub`, para el selector de los formularios de títulos. `getById()` devuelve el publicador o `null`, para comprobar en el servidor que el `id_pub` elegido existe (no hay FK). Ver la sección 4.8 |
 | `TiendaController` | **Implementado (2.2).** Recibe un `Tienda` por el constructor (`new TiendaController(new Tienda($db))`), valida y normaliza los datos, coordina el CRUD y devuelve `['success', 'message', 'errors']`. No ejecuta SQL, no genera HTML y no lee `$_POST`/`$_GET`. Ver la sección 4.2 |
 | `TituloController` | Recibir los datos de los formularios, validarlos, invocar al modelo y preparar los mensajes de error o éxito |
@@ -260,6 +260,33 @@ $tiendas = $tienda->getAll();
   - 5 IDs con inyección SQL devuelven `null`.
   - El checksum de las 11 tablas es idéntico y siguen los 313 registros.
 
+### 4.9 Modelo `Titulo` (tarea 3.2)
+
+- **Esquema real**, igual en el SQL original y en la base importada:
+  - `id_titulo` VARCHAR(6), PK manual.
+  - `titulo` VARCHAR(60), `tipo` VARCHAR(15) e `id_pub` VARCHAR(4).
+  - `precio` y `avance`: DOUBLE NULL.
+  - `total_ventas`: INT NULL.
+  - `notas` VARCHAR(255), `fecha_pub` DATETIME y `contrato` VARCHAR(1), todos NOT NULL.
+  - Solo los tres campos numéricos tienen valor por defecto (`NULL`). La tabla es MyISAM, sin FK.
+  - Referencias a `id_titulo`: `detalle_venta`, `titulo_autor` y `derechos`.
+- **Relación con publicadores:** `id_pub` es una referencia **lógica**, sin FK. `getAll()` usa `LEFT JOIN`, así que un título con un `id_pub` inexistente seguiría apareciendo, con `nombre_pub = null`. `TituloController` deberá comprobar el `id_pub` con `Publicador::getById()`.
+- **Formato de `$data` desde el controlador**, ya validado y normalizado:
+  - Texto: `titulo`, `tipo`, `id_pub`, `notas` (admite `''`, D5) y `contrato` (`'0'`/`'1'`, no bool, D4).
+  - `fecha_pub`: texto `'Y-m-d H:i:s'`.
+  - `precio` y `avance`: `float` o `null`. `total_ventas`: `int` o `null`.
+  - `id_titulo` solo se usa en `create()`.
+  - El modelo **no convierte tipos**: con `strict_types`, un `''` en `precio` o un `'10'` en `total_ventas` lanzan `TypeError` en lugar de guardarse como 0. Un `int` en `precio` se acepta (int→float).
+- **NULL:** `null` se guarda como `NULL` (comprobado con `IS NULL` en SQL) y no equivale a 0. Si faltan los campos numéricos en `$data`, quedan en `NULL`. Al leer, `precio`/`avance` llegan como `float` o `null`, `total_ventas` como `int` o `null`, y `fecha_pub` y `contrato` como `string`.
+- **Eliminación:** `delete()` devuelve `false` si el título no existe o si `hasReferences()` encuentra registros en `detalle_venta`, `titulo_autor` o `derechos`. Si no, ejecuta el `DELETE` y exige que se haya eliminado una fila. Nunca borra datos de otras tablas.
+  - Hay **17 de 18** títulos originales con referencias. `MC3026` no tiene, pero es un registro original y no se elimina en las pruebas.
+  - Igual que en `Tienda`, esta comprobación protege la integridad **a nivel de aplicación**: **no equivale a una clave foránea** ni es atómica frente a escrituras concurrentes (MyISAM no tiene transacciones).
+- **Pruebas (2026-12-03):** 37/37 PASS con un script temporal, ya eliminado, y el título temporal `ZZ9001`, eliminado al final:
+  - Los 27 casos del enunciado.
+  - Los NULL originales de `MC3026` y `PC9999`, y las notas vacías de `MC3026`.
+  - Campos numéricos ausentes que quedan en NULL, `TypeError` con tipos incorrectos, caracteres especiales (`Ñandú`, `–`, `&`, `<`) e inyección SQL en el id.
+  - El checksum de las 11 tablas es idéntico: 7 tiendas, 18 títulos, 3 publicadores y 313 registros.
+
 ## 5. Reglas generales del proyecto
 
 1. Usar POO con **propiedades privadas**.
@@ -364,7 +391,7 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 ### Fase 3 — CRUD de títulos
 
 - [x] 3.1 Implementar el modelo `Publicador`.
-- [ ] 3.2 Implementar el modelo `Titulo`.
+- [x] 3.2 Implementar el modelo `Titulo`.
 - [ ] 3.3 Implementar `TituloController`.
 - [ ] 3.4 Implementar el listado.
 - [ ] 3.5 Implementar la creación con selector de editoriales.
