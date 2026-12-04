@@ -114,9 +114,6 @@ $total = count($titulos);
                 <div class="alert alert-info mb-0" role="alert">No hay títulos registrados.</div>
             <?php else: ?>
                 <p class="text-muted">Total de títulos: <strong><?= $total ?></strong></p>
-                <div class="alert alert-secondary py-2 small" role="note">
-                    La opción Eliminar estará disponible próximamente.
-                </div>
 
                 <div class="table-responsive">
                     <table class="table table-striped table-hover align-middle mb-0">
@@ -157,9 +154,8 @@ $total = count($titulos);
                                 <td><?= e(formatContrato($titulo['contrato'])) ?></td>
                                 <td class="text-nowrap">
                                     <a href="editar.php?id=<?= e($idUrl) ?>" class="btn btn-sm btn-outline-primary">Editar</a>
-                                    <!-- eliminar.php se implementará en la tarea 3.7. Mostrará una confirmación: la eliminación nunca se hará por GET. -->
-                                    <a href="eliminar.php?id=<?= e($idUrl) ?>" class="btn btn-sm btn-outline-danger disabled"
-                                       role="button" aria-disabled="true" tabindex="-1" title="Disponible próximamente">Eliminar</a>
+                                    <!-- eliminar.php pide confirmación: la eliminación solo se hace por POST. -->
+                                    <a href="eliminar.php?id=<?= e($idUrl) ?>" class="btn btn-sm btn-outline-danger">Eliminar</a>
                                 </td>
                             </tr>
                         <?php endforeach; ?>

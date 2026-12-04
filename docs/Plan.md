@@ -340,7 +340,7 @@ $tiendas = $tienda->getAll();
 | Fecha de publicación | `d/m/Y H:i:s`. Si el formato recuperado no es `Y-m-d H:i:s` válido, se muestra el valor original sin reinterpretarlo |
 | Contrato | `'1'` → Sí, `'0'` → No. Cualquier otro valor se muestra tal cual, sin convertirlo en No |
 
-- **Botones pendientes:** Nuevo título (`crear.php`, habilitado en la 3.5), Editar (`editar.php?id=…`, habilitado en la 3.6) y Eliminar (`eliminar.php?id=…`) están **deshabilitados** con un aviso hasta las tareas 3.5–3.7. El id va codificado con `rawurlencode()`.
+- **Botones pendientes:** Nuevo título (`crear.php`, habilitado en la 3.5), Editar (`editar.php?id=…`, habilitado en la 3.6) y Eliminar (`eliminar.php?id=…`) estuvieron deshabilitados hasta las tareas 3.5–3.7; desde la 3.7 los tres están habilitados y el aviso de pendientes se eliminó. El id va codificado con `rawurlencode()`.
 - **Clave de sesión:** `titulo_success_message`. El listado la lee y la borra tras mostrarla. Las tareas 3.5, 3.6 y 3.7 deben guardar ahí su mensaje de éxito. Es distinta de `success_message`, la de tiendas, para no mezclar los mensajes de los dos módulos.
 - **Pruebas (2026-12-03):** 27/27 PASS con el HTML servido por `php -S` y analizado con DOM, más la revisión en **Chrome 158 headless** (1366×768 y 390×844):
   - 18 filas en el mismo orden alfabético que `getAll()`, con el publicador correcto en cada fila.
@@ -404,6 +404,28 @@ $tiendas = $tienda->getAll();
   - Revisión en **Chrome 158 headless**, solo GET: `BU1032` en escritorio (1366×768) y `MC3026` en móvil (390×844), con NULL vacíos y contrato No. Sin desbordamiento ni errores de consola.
   - El checksum de las 11 tablas es idéntico (7/18/3/313).
 - **Limitación conocida (no corregida; fuera del alcance):** pdo_mysql enlaza los `float` de PHP como texto con `precision=14`. Un DOUBLE con más de 14 cifras significativas pierde las últimas al guardarse con `Titulo::create()`/`update()` (por ejemplo, `0.30000000000000004` → `0.3`). No afecta a los datos originales (máximo 4 cifras) ni a valores introducidos a mano normales. Se podría resolver en el modelo, enlazando el número como texto, si se autoriza.
+
+### 4.14 Eliminación de títulos (`views/titulos/eliminar.php`, tarea 3.7)
+
+- **URL de ejemplo:** `http://127.0.0.1:8000/views/titulos/eliminar.php?id=BU1032`. El botón Eliminar del listado ya está habilitado, con el id codificado con `rawurlencode()`, y se quitó el aviso de funcionalidades pendientes.
+- **Identificador:** mismo criterio que `editar.php` (`/^.{1,6}$/us`, no vacío, sin arrays). Respuestas: inválido → **400**, inexistente → **404**, error de conexión → **500**, con un mensaje y un enlace al listado.
+- **Confirmación (GET):** muestra una advertencia irreversible y el identificador, título, tipo, publicador y precio.
+  - El nombre del publicador se busca entre los resultados de `getPublicadores()`, sin SQL en la vista. Si no existe: "Publicador no disponible (`id_pub`)".
+  - Precio `NULL` → "Sin precio", `0` → `0.00`, sin símbolo de moneda.
+  - Formulario **POST** con botón rojo "Eliminar título" y Cancelar a `index.php`. GET nunca elimina.
+- **Eliminación (POST):** valida el CSRF (`includes/csrf.php`) antes de llamar a `TituloController::delete($id)`, siempre con el id de la URL.
+  - Token ausente, incorrecto, de tipo array, vacío o de otra sesión → **400**, con la confirmación de nuevo y sin borrar.
+  - Si tiene éxito: `titulo_success_message` y redirección **303** a `index.php`.
+- **Restricciones:** el controlador rechaza la eliminación si hay registros en `detalle_venta`, `titulo_autor` o `derechos` (17 de los 18 originales). Se responde con **HTTP 200** y su mensaje, igual que en tiendas, sin borrar nada en esas tablas.
+  - Reenviar el POST de un título ya eliminado da 404.
+- **Pruebas (2026-12-03):** 30/30 PASS por HTTP.
+  - Los 23 casos del enunciado.
+  - Los originales solo se consultaron por GET; con `BU1032` se hizo el POST que el controlador rechaza por referencias.
+  - Temporales `ZT9701`, `ZT9702` y `ZT&#1`, insertados directamente y eliminados por la página o en `finally`: precio 0, caracteres especiales, publicador inexistente, precio NULL y un id con `&#` en la URL.
+  - Revisión en **Chrome 158 headless**, solo GET: `BU1032` en escritorio (1366×768) y `MC3026` en móvil (390×844). Botón rojo, sin desbordamiento ni errores de consola.
+  - El checksum de las 11 tablas es idéntico.
+- **Verificación previa:** antes de la 3.7 había 7/18/3 y 313 registros, y ningún temporal de la 3.6. No hay valores absolutos de checksum guardados de fases anteriores: cada tarea comparó el antes y el después de su ejecución.
+  - Valores de referencia al cerrar la 3.7 (`CHECKSUM TABLE`): autores 3100231335, biografias 3507524636, derechos 36951869, descuento 1012464046, detalle_venta 3912099159, fotografias 0, publicadores 2550355961, tiendas 3746898137, titulo_autor 3307277953, titulos 3546027783, ventas 3675753626.
 
 ## 5. Reglas generales del proyecto
 
@@ -514,7 +536,7 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 - [x] 3.4 Implementar el listado.
 - [x] 3.5 Implementar la creación con selector de editoriales.
 - [x] 3.6 Implementar la edición.
-- [ ] 3.7 Implementar la eliminación.
+- [x] 3.7 Implementar la eliminación.
 - [ ] 3.8 Probar el CRUD completo.
 
 ### Fase 4 — Dashboard
