@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+// La sesión se inicia antes de cualquier salida HTML (mensaje de éxito de crear.php).
+session_start(['cookie_httponly' => true, 'cookie_samesite' => 'Lax']);
+
 require_once __DIR__ . '/../../config/Database.php';
 require_once __DIR__ . '/../../models/Tienda.php';
 require_once __DIR__ . '/../../controllers/TiendaController.php';
@@ -16,6 +19,10 @@ function e(string $value): string
 
 $tiendas = [];
 $error = null;
+
+// Mensaje de éxito guardado por otra página: se muestra una sola vez.
+$success = $_SESSION['success_message'] ?? null;
+unset($_SESSION['success_message']);
 
 try {
     $database = new Database();
@@ -48,11 +55,13 @@ $total = count($tiendas);
     <div class="card shadow-sm">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
             <h1 class="h4 mb-0">Gestión de tiendas</h1>
-            <!-- crear.php se implementará en una tarea posterior -->
-            <a href="crear.php" class="btn btn-primary disabled" role="button" aria-disabled="true" tabindex="-1"
-               title="Disponible próximamente">Nueva tienda</a>
+            <a href="crear.php" class="btn btn-primary">Nueva tienda</a>
         </div>
         <div class="card-body">
+            <?php if (is_string($success)): ?>
+                <div class="alert alert-success" role="alert"><?= e($success) ?></div>
+            <?php endif; ?>
+
             <?php if ($error !== null): ?>
                 <div class="alert alert-danger mb-0" role="alert"><?= e($error) ?></div>
             <?php elseif ($total === 0): ?>
@@ -60,7 +69,7 @@ $total = count($tiendas);
             <?php else: ?>
                 <p class="text-muted">Total de tiendas: <strong><?= $total ?></strong></p>
                 <div class="alert alert-secondary py-2 small" role="note">
-                    Las opciones Nueva tienda, Editar y Eliminar estarán disponibles próximamente.
+                    Las opciones Editar y Eliminar estarán disponibles próximamente.
                 </div>
 
                 <div class="table-responsive">

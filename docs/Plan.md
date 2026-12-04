@@ -63,7 +63,8 @@ BookManager/
 ├── includes/
 │   ├── header.php
 │   ├── sidebar.php
-│   └── footer.php
+│   ├── footer.php
+│   └── csrf.php      (generateCsrfToken / validateCsrfToken)
 ├── database/
 │   ├── dblibreria.sql
 │   └── README.md
@@ -154,7 +155,30 @@ $tiendas = $tienda->getAll();
   - `Barnum&#039;s` y `News &amp; Brews` escapados correctamente.
   - Enlaces con el id codificado.
   - El error de conexión, simulado con `php -n` (sin `pdo_mysql`), muestra la alerta sin filtrar información.
-  - El checksum de las 11 tablas es igual antes y después.
+  - El checksum es igual antes y después. **Corrección (2.4):** el script de 2.3 nombró dos tablas inexistentes (`empleados` y `trabajos`), que `CHECKSUM TABLE` devuelve como `NULL`. Por eso esa prueba solo cubrió 9 de las 11 tablas, entre ellas `tiendas`. La página solo hace lecturas. Desde la 2.4 la lista de tablas se lee de `information_schema`.
+  - No se revisó visualmente en un navegador.
+
+### 4.4 Registro de tiendas (`views/tiendas/crear.php`) y CSRF
+
+- **URL local:** `http://127.0.0.1:8000/views/tiendas/crear.php`. El botón Nueva tienda del listado ya está habilitado. Editar y Eliminar siguen deshabilitados.
+- **CSRF (`includes/csrf.php`):**
+  - `generateCsrfToken()` crea **un token por sesión**, con `bin2hex(random_bytes(32))` guardado en `$_SESSION`, y lo reutiliza.
+  - `validateCsrfToken()` lo compara con `hash_equals()`.
+  - Las páginas llaman a `session_start()` (cookie `HttpOnly` y `SameSite=Lax`) antes de cualquier salida.
+- **GET:** muestra el formulario vacío con el token oculto.
+- **POST:**
+  1. Valida el token antes de conectar. Si falta, no es válido o no es `string`, responde 400 con un mensaje y no escribe nada.
+  2. Pasa los 8 campos a `TiendaController::create()`, que hace las validaciones de negocio. La vista no las duplica.
+  3. Si hay error, muestra el mensaje general y cada error junto a su campo (`is-invalid` e `invalid-feedback`), y conserva los valores escritos. Si un valor no es texto, el input queda vacío.
+  4. Si va bien, guarda `success_message` en la sesión y redirige a `index.php` con un **303** (patrón PRG). El listado muestra el mensaje una sola vez.
+- **Campos:** `input type="text"` con el nombre de la columna, `maxlength` igual a su longitud, `label for`, y `required` y asterisco solo en `id_tienda` y `nombre_tienda`.
+- **Pruebas (2026-12-03):** 33/33 PASS por HTTP contra `php -S`, manteniendo la cookie de sesión:
+  - Los 15 casos del enunciado.
+  - CSRF: se rechaza el POST sin token, con token incorrecto, con token como array y con un token válido usado desde otra sesión.
+  - Un GET con parámetros no crea nada, el token se reutiliza y la cookie lleva `HttpOnly` y `SameSite=Lax`.
+  - Un valor enviado como array no aparece como "Array" en el HTML.
+  - Tiendas temporales `T801`/`T802`: solo `T801` llegó a crearse, y se eliminó al final.
+  - El checksum de las 11 tablas reales es idéntico y siguen los 313 registros.
   - No se revisó visualmente en un navegador.
 
 ## 5. Reglas generales del proyecto
@@ -251,7 +275,7 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 - [x] 2.1 Implementar el modelo `Tienda`.
 - [x] 2.2 Implementar `TiendaController`.
 - [x] 2.3 Implementar el listado.
-- [ ] 2.4 Implementar la creación.
+- [x] 2.4 Implementar la creación.
 - [ ] 2.5 Implementar la edición.
 - [ ] 2.6 Implementar la eliminación.
 - [ ] 2.7 Probar el CRUD completo.
