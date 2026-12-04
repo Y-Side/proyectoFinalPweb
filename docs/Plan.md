@@ -537,6 +537,59 @@ $tiendas = $tienda->getAll();
 - **Preparación para la 4.2:** dividir la estructura en `includes/header.php` (hasta la apertura de `<main>`, con el favicon, el CSS y la barra superior), `includes/sidebar.php` (menú con el enlace activo) e `includes/footer.php` (pie y `bootstrap.bundle`).
   - Recibirán el título de la página, la opción activa y el prefijo de ruta, calculado una sola vez según la profundidad de la vista.
 
+### 4.18 Componentes header, sidebar y footer (tarea 4.2)
+
+- **Componentes** (en `includes/`, sin clases ni sistema de rutas):
+  - `header.php`: `DOCTYPE`, `<html lang="es">`, `<head>` (UTF-8, viewport, título, favicon, Bootstrap CSS 5.3.3 con SRI y `dashboard.css`), barra superior con el botón del menú móvil, apertura de la distribución, `require_once __DIR__ . '/sidebar.php'` y apertura de `<main>`. No ejecuta SQL ni inicia sesiones.
+  - `sidebar.php`: menú con solo Inicio, Tiendas y Títulos, dentro del offcanvas de la 4.1. Elimina sus variables auxiliares al terminar.
+  - `footer.php`: pie "BookManager — Sistema de gestión de librerías", cierre de `<main>` y de los contenedores, Bootstrap Bundle JS 5.3.3 con SRI (única carga) y cierre de `body` y `html`.
+- **Variables** que define cada página en su código, nunca a partir de datos del usuario:
+  - `$pageTitle`: se muestra como "título | BookManager" y se escapa con `htmlspecialchars()`.
+  - `$activePage`: `inicio`, `tiendas` o `titulos`; un valor desconocido no marca ninguna opción.
+  - `$basePath`: `./` en la raíz y `../../` en `views/<módulo>/`.
+
+  Si una variable falta se usan `BookManager`, ninguna opción activa y `./`. Un `$basePath` que no sea `./` o una serie de `../` (absoluto, dominio, unidad de disco) lanza `LogicException` antes de enviar HTML.
+- **Uso** (por ejemplo, en `views/titulos/editar.php`):
+
+  ```php
+  // Antes: sesión, CSRF, consultas, redirecciones y códigos HTTP.
+  $pageTitle = 'Editar título';
+  $activePage = 'titulos';
+  $basePath = '../../';
+  require_once __DIR__ . '/../../includes/header.php';
+  // Contenido de la página (dentro de <main>).
+  require_once __DIR__ . '/../../includes/footer.php';
+  ```
+
+- **Rutas:** `require_once` usa rutas del sistema de archivos con `__DIR__`; las URLs del navegador se forman con `$basePath` y son relativas. Así funcionan en la raíz del dominio o en cualquier subdirectorio, sin `localhost`, dominios ni rutas absolutas.
+- **Navegación activa:** el enlace de `$activePage` lleva `active` y `aria-current="page"`. Las páginas de crear, editar y eliminar usan la clave de su módulo.
+- **Responsive:** el mismo de la 4.1. El menú es fijo en escritorio; en móvil es un offcanvas desde la izquierda de 280 px con fondo oscurecido y botón de cierre. `dashboard.css` no cambió y no hay JavaScript propio.
+- **Pruebas (2026-12-03): 57/57 PASS**, con tres páginas temporales (ya eliminadas) en la raíz, `views/tiendas/` y `views/titulos/`. Se ejecutaron tres veces seguidas sin fallos.
+  - **28 pruebas HTTP y de estructura:**
+    - `php -l` de los tres componentes;
+    - una sola etiqueta `html`, `head`, `body`, `main`, `header`, `footer` y `nav`, con `<div>` equilibrados;
+    - el pie dentro de `<main>`;
+    - Bootstrap una sola vez con SRI;
+    - sin rutas absolutas;
+    - título escapado;
+    - sesión, cabeceras, redirección 303 y código 404 fijados antes del header sin avisos de "headers already sent";
+    - valores por defecto, `$basePath` inválidos rechazados y sin variables filtradas.
+  - **29 pruebas en Chrome 158 headless** (1366×768 y 390×844):
+    - título dinámico;
+    - CSS, `dashboard.css`, favicon y Bundle JS cargados;
+    - menú en escritorio, y apertura y cierre del menú móvil con clics reales;
+    - rutas y navegación real desde la raíz, `views/tiendas/` y `views/titulos/`;
+    - funcionamiento bajo un subdirectorio simulado (`/cursos/BookManager/`, sin peticiones fuera de él);
+    - Inicio, Tiendas y Títulos activos (Títulos en una página secundaria);
+    - el pie al fondo;
+    - sin desbordamiento, también con una tabla ancha;
+    - sin errores funcionales en la consola;
+    - el `<script>` del título no se ejecuta.
+  - En el primer intento un clic de navegación agotó la espera de 10 s. No se reprodujo en las tres ejecuciones completas posteriores; el clic se comprobó aislado.
+- **Regresión:** los listados de tiendas (7) y títulos (18) funcionan. Checksums de las 11 tablas iguales a la 4.14, con 7/18/3 y 313 registros (sin escrituras). `index.php` y las vistas CRUD no se modificaron; siguen con su HTML propio hasta la 4.4.
+- **Evidencias:** `docs/evidencias/fase-4/03-componentes-escritorio.png` y `04-menu-movil.png`.
+- **Preparación para la 4.3:** `index.php` definirá `$pageTitle = 'Inicio'`, `$activePage = 'inicio'` y `$basePath = './'`, incluirá los componentes y mostrará los totales reales de MySQL.
+
 ## 5. Reglas generales del proyecto
 
 1. Usar POO con **propiedades privadas**.
@@ -654,7 +707,7 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 ### Fase 4 — Dashboard
 
 - [x] 4.1 Integrar una plantilla Bootstrap 5.
-- [ ] 4.2 Implementar header, sidebar y footer.
+- [x] 4.2 Implementar header, sidebar y footer.
 - [ ] 4.3 Implementar la página de inicio.
 - [ ] 4.4 Unificar las vistas y la navegación.
 
