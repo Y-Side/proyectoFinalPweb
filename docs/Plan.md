@@ -340,7 +340,7 @@ $tiendas = $tienda->getAll();
 | Fecha de publicación | `d/m/Y H:i:s`. Si el formato recuperado no es `Y-m-d H:i:s` válido, se muestra el valor original sin reinterpretarlo |
 | Contrato | `'1'` → Sí, `'0'` → No. Cualquier otro valor se muestra tal cual, sin convertirlo en No |
 
-- **Botones pendientes:** Nuevo título (`crear.php`, habilitado en la 3.5), Editar (`editar.php?id=…`) y Eliminar (`eliminar.php?id=…`) están **deshabilitados** con un aviso hasta las tareas 3.5–3.7. El id va codificado con `rawurlencode()`.
+- **Botones pendientes:** Nuevo título (`crear.php`, habilitado en la 3.5), Editar (`editar.php?id=…`, habilitado en la 3.6) y Eliminar (`eliminar.php?id=…`) están **deshabilitados** con un aviso hasta las tareas 3.5–3.7. El id va codificado con `rawurlencode()`.
 - **Clave de sesión:** `titulo_success_message`. El listado la lee y la borra tras mostrarla. Las tareas 3.5, 3.6 y 3.7 deben guardar ahí su mensaje de éxito. Es distinta de `success_message`, la de tiendas, para no mezclar los mensajes de los dos módulos.
 - **Pruebas (2026-12-03):** 27/27 PASS con el HTML servido por `php -S` y analizado con DOM, más la revisión en **Chrome 158 headless** (1366×768 y 390×844):
   - 18 filas en el mismo orden alfabético que `getAll()`, con el publicador correcto en cada fila.
@@ -380,6 +380,30 @@ $tiendas = $tienda->getAll();
   - sin errores de consola.
 
   El checksum de las 11 tablas es idéntico. No se probó el caso "sin publicadores" porque requeriría modificar datos.
+
+### 4.13 Edición de títulos (`views/titulos/editar.php`, tarea 3.6)
+
+- **URL de ejemplo:** `http://127.0.0.1:8000/views/titulos/editar.php?id=BU1032`. El botón Editar del listado ya está habilitado y lleva el id codificado con `rawurlencode()`; Eliminar sigue deshabilitado.
+- **Identificador de la URL:** mismo criterio que en tiendas, con un máximo de 6: string no vacío, con UTF-8 válido y `/^.{1,6}$/us`.
+  - Respuestas: inválido → **400**, inexistente → **404**, error de conexión o consulta → **500**. Las tres muestran un mensaje y un enlace al listado, sin formulario.
+- **Clave primaria protegida:** el id se muestra en un input `readonly` **sin `name`**. El servidor usa siempre el id de la URL, y un `id_titulo` enviado en el POST se ignora (lo descarta `normalize()`).
+- **Flujo:**
+  - GET precarga el título con `getById()` y los publicadores con `getPublicadores()`, y no escribe nada.
+  - POST valida el CSRF y llama a `edit($id, $data)`. Si tiene éxito, guarda el mensaje en `titulo_success_message` y redirige con **303**.
+  - Con errores, conserva los valores introducidos, el id original, el publicador y el contrato `0`.
+- **Selector de publicadores:** dinámico, con el publicador actual seleccionado (comparado como texto, `0736`).
+  - Si el `id_pub` guardado no existe: una advertencia y ninguna opción seleccionada, para obligar a elegir uno válido.
+  - Si no hay publicadores: Guardar deshabilitado y el POST rechazado.
+- **NULL y cero:** `NULL` → `''` y `0` → `0`, sin usar `empty()`.
+  - Los DOUBLE se convierten con `decimalValue()`: la representación más corta que conserva el valor exacto (`json_encode`, `serialize_precision=-1`), con punto decimal, sin separador de miles y sin notación científica. Así, `1e20` se muestra como `100000000000000000000`.
+  - `total_ventas` → el entero como texto.
+- **Fechas:** `Y-m-d H:i:s` → `Y-m-d\TH:i:s`, conservando los segundos. Una fecha enviada que no se puede representar deja el input vacío, con su error, sin inventar otra.
+- **Pruebas (2026-12-03):** 51/51 PASS por HTTP.
+  - Los 34 casos del enunciado. Los originales solo se leyeron (GET de los 18, incluso con parámetros extra, y el checksum no cambió).
+  - Temporales `ZT9601`–`ZT9603` y `ZT&#1`, insertados directamente y eliminados en `finally`, para probar: guardar los mismos datos sin cambios, precio NULL ↔ 0, cambio de publicador, publicador original inexistente, un id con `&#` en la URL y un DOUBLE de 17 cifras y `1e20` en el formulario.
+  - Revisión en **Chrome 158 headless**, solo GET: `BU1032` en escritorio (1366×768) y `MC3026` en móvil (390×844), con NULL vacíos y contrato No. Sin desbordamiento ni errores de consola.
+  - El checksum de las 11 tablas es idéntico (7/18/3/313).
+- **Limitación conocida (no corregida; fuera del alcance):** pdo_mysql enlaza los `float` de PHP como texto con `precision=14`. Un DOUBLE con más de 14 cifras significativas pierde las últimas al guardarse con `Titulo::create()`/`update()` (por ejemplo, `0.30000000000000004` → `0.3`). No afecta a los datos originales (máximo 4 cifras) ni a valores introducidos a mano normales. Se podría resolver en el modelo, enlazando el número como texto, si se autoriza.
 
 ## 5. Reglas generales del proyecto
 
@@ -489,7 +513,7 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 - [x] 3.3 Implementar `TituloController`.
 - [x] 3.4 Implementar el listado.
 - [x] 3.5 Implementar la creación con selector de editoriales.
-- [ ] 3.6 Implementar la edición.
+- [x] 3.6 Implementar la edición.
 - [ ] 3.7 Implementar la eliminación.
 - [ ] 3.8 Probar el CRUD completo.
 

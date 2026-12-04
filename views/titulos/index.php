@@ -115,7 +115,7 @@ $total = count($titulos);
             <?php else: ?>
                 <p class="text-muted">Total de títulos: <strong><?= $total ?></strong></p>
                 <div class="alert alert-secondary py-2 small" role="note">
-                    Las opciones Editar y Eliminar estarán disponibles próximamente.
+                    La opción Eliminar estará disponible próximamente.
                 </div>
 
                 <div class="table-responsive">
@@ -156,10 +156,8 @@ $total = count($titulos);
                                 <td class="text-nowrap"><?= e(formatFecha($titulo['fecha_pub'])) ?></td>
                                 <td><?= e(formatContrato($titulo['contrato'])) ?></td>
                                 <td class="text-nowrap">
-                                    <!-- editar.php y eliminar.php se implementarán en las tareas 3.6 y 3.7.
-                                         eliminar.php mostrará una confirmación: la eliminación nunca se hará por GET. -->
-                                    <a href="editar.php?id=<?= e($idUrl) ?>" class="btn btn-sm btn-outline-primary disabled"
-                                       role="button" aria-disabled="true" tabindex="-1" title="Disponible próximamente">Editar</a>
+                                    <a href="editar.php?id=<?= e($idUrl) ?>" class="btn btn-sm btn-outline-primary">Editar</a>
+                                    <!-- eliminar.php se implementará en la tarea 3.7. Mostrará una confirmación: la eliminación nunca se hará por GET. -->
                                     <a href="eliminar.php?id=<?= e($idUrl) ?>" class="btn btn-sm btn-outline-danger disabled"
                                        role="button" aria-disabled="true" tabindex="-1" title="Disponible próximamente">Eliminar</a>
                                 </td>
