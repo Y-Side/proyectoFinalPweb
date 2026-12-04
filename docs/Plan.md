@@ -181,6 +181,28 @@ $tiendas = $tienda->getAll();
   - El checksum de las 11 tablas reales es idéntico y siguen los 313 registros.
   - No se revisó visualmente en un navegador.
 
+### 4.5 Edición de tiendas (`views/tiendas/editar.php`)
+
+- **URL de ejemplo:** `http://127.0.0.1:8000/views/tiendas/editar.php?id=7066`. El botón Editar del listado ya está habilitado (`editar.php?id=` + `rawurlencode()`). Eliminar sigue deshabilitado.
+- **Identificador de la URL:**
+  - Debe ser `string`, no vacío ni solo espacios, y tener de 1 a 4 caracteres UTF-8 válidos (`/^.{1,4}$/us`). Si no, responde **400**.
+  - Si la tienda no existe (`getById()` devuelve `null`), responde **404** con un mensaje y un enlace al listado.
+  - Si falla la conexión, responde **500** con un mensaje genérico. En los tres casos no se muestra el formulario.
+- **GET:** muestra el formulario con los datos actuales y el token CSRF. El identificador aparece en un input `readonly` **sin `name`**, solo informativo.
+- **POST:**
+  1. Valida el identificador y que la tienda exista.
+  2. Comprueba el CSRF: un token ausente, incorrecto o que no sea `string` da 400 sin cambios.
+  3. Llama a `edit($id, $data)` con el **id de la URL** y los 7 campos editables. Un `id_tienda` enviado en el formulario se ignora: el `readonly` es solo visual, y el servidor no depende de él.
+  4. Si hay errores, conserva los valores escritos y el identificador original.
+  5. Si va bien, guarda `success_message` en la sesión y redirige al listado con un 303. Guardar los mismos datos también cuenta como éxito.
+- **Pruebas (2026-12-03):** **solo HTTP** contra `php -S`, con la cookie de sesión. Dieron 41/41 PASS:
+  - Los 18 casos del enunciado sobre la tienda temporal `T701`, eliminada al final.
+  - 6 variantes de id inválido (400), id inexistente en GET y en POST (404), y `id_tienda=ZZZZ` en el POST: la clave no cambió y no se creó `ZZZZ`.
+  - CSRF desde otra sesión y como array, valores enviados como array y que un GET con parámetros no modifica nada.
+  - El error de conexión con `php -n` devuelve 500 con mensaje genérico.
+  - Las tiendas originales y el checksum de las 11 tablas son idénticos, y siguen los 313 registros.
+  - La revisión visual en un navegador sigue pendiente.
+
 ## 5. Reglas generales del proyecto
 
 1. Usar POO con **propiedades privadas**.
@@ -276,7 +298,7 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 - [x] 2.2 Implementar `TiendaController`.
 - [x] 2.3 Implementar el listado.
 - [x] 2.4 Implementar la creación.
-- [ ] 2.5 Implementar la edición.
+- [x] 2.5 Implementar la edición.
 - [ ] 2.6 Implementar la eliminación.
 - [ ] 2.7 Probar el CRUD completo.
 
