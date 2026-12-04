@@ -190,12 +190,22 @@ class Titulo
             ':titulo' => $this->titulo,
             ':tipo' => $this->tipo,
             ':id_pub' => $this->idPub,
-            ':precio' => $this->precio,
-            ':avance' => $this->avance,
+            ':precio' => $this->doubleParam($this->precio),
+            ':avance' => $this->doubleParam($this->avance),
             ':total_ventas' => $this->totalVentas,
             ':notas' => $this->notas,
             ':fecha_pub' => $this->fechaPub,
             ':contrato' => $this->contrato,
         ];
+    }
+
+    /**
+     * Convierte un DOUBLE en el texto que se envía a MySQL sin perder precisión.
+     * PDO convierte los float a texto con el ajuste `precision` de PHP (14 cifras), que redondea
+     * valores como 0.30000000000000004 a 0.3. Con 17 cifras significativas el valor llega exacto.
+     */
+    private function doubleParam(?float $value): ?string
+    {
+        return $value === null ? null : sprintf('%.17g', $value);
     }
 }

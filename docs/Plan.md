@@ -403,7 +403,7 @@ $tiendas = $tienda->getAll();
   - Temporales `ZT9601`–`ZT9603` y `ZT&#1`, insertados directamente y eliminados en `finally`, para probar: guardar los mismos datos sin cambios, precio NULL ↔ 0, cambio de publicador, publicador original inexistente, un id con `&#` en la URL y un DOUBLE de 17 cifras y `1e20` en el formulario.
   - Revisión en **Chrome 158 headless**, solo GET: `BU1032` en escritorio (1366×768) y `MC3026` en móvil (390×844), con NULL vacíos y contrato No. Sin desbordamiento ni errores de consola.
   - El checksum de las 11 tablas es idéntico (7/18/3/313).
-- **Limitación conocida (no corregida; fuera del alcance):** pdo_mysql enlaza los `float` de PHP como texto con `precision=14`. Un DOUBLE con más de 14 cifras significativas pierde las últimas al guardarse con `Titulo::create()`/`update()` (por ejemplo, `0.30000000000000004` → `0.3`). No afecta a los datos originales (máximo 4 cifras) ni a valores introducidos a mano normales. Se podría resolver en el modelo, enlazando el número como texto, si se autoriza.
+- **Precisión de DOUBLE:** la limitación de `float` detectada aquí se **corrigió en el cierre de la fase 3** (sección 4.16).
 
 ### 4.14 Eliminación de títulos (`views/titulos/eliminar.php`, tarea 3.7)
 
@@ -471,12 +471,35 @@ $tiendas = $tienda->getAll();
 - **Problemas:**
   - No se encontraron defectos funcionales en la aplicación y no se modificó ningún archivo de la aplicación.
   - Hubo un bloqueo en el script de prueba: `scroll-behavior: smooth` de Bootstrap hacía que el clic se calculara antes de terminar el desplazamiento. Se corrigió en el script (`behavior: 'instant'`) y se repitió el recorrido completo; el bloqueo no dejó registros temporales.
-  - Sigue pendiente de autorización la limitación de precisión de `float` en el modelo (sección 4.13).
+  - La limitación de precisión de `float` en el modelo se corrigió después, en el cierre de la fase 3 (sección 4.16).
 - **Datos:**
   - Checksums finales iguales a los de la 3.7, con 7/18/3 y 313 registros.
   - `ZT9801` y `ZT9802` se eliminaron desde la interfaz, y la limpieza final confirmó que no quedaba ninguno.
   - `MC3026` y `PC9999` conservan precio, avance y ventas en NULL.
 - **Git:** `git diff --check` sin problemas. `.env` y `config/database.local.php` siguen ignorados y sin versionar. Ningún secreto de `.env` ni dato personal en los 19 archivos modificados o nuevos.
+
+### 4.16 Cierre de la fase 3: precisión de DOUBLE en `Titulo`
+
+- **Causa exacta:** `Titulo::toParams()` pasaba `precio` y `avance` como `float`. Con prepares nativos, PDO convierte un `float` a texto con el ajuste `precision` de PHP (14 cifras significativas) antes de enviarlo a MySQL.
+  - **No es una limitación de DOUBLE:** MySQL guarda `0.30000000000000004` exacto si lo recibe como texto completo, o si lo calcula con `0.1e0 + 0.2e0`.
+  - **Tampoco del formulario ni del controlador:** `(float) '0.30000000000000004'` es exacto en PHP, y `editar.php` muestra el valor sin pérdida con `decimalValue()`.
+- **Ejemplo reproducible** (temporal `ZT9901`, eliminado):
+  - Antes:
+    - `create()` con precio `0.30000000000000004` y avance `123456.78901234567` guardaba `0.3` y `123456.78901235`.
+    - Guardar sin cambios un valor de 17 cifras lo alteraba.
+    - `0.12345678901234567890123` se guardaba como `0.12345678901235`, en lugar del double más cercano, `0.12345678901234568`.
+  - Después: los tres casos se guardan exactos o con el double más cercano.
+- **Corrección mínima:** nuevo método privado `Titulo::doubleParam(?float): ?string`, que devuelve `sprintf('%.17g', $valor)` o `null`, y se usa para `:precio` y `:avance` en `toParams()`.
+  - 17 cifras significativas bastan para que cualquier DOUBLE llegue idéntico a MySQL. Se verificaron 15 valores con `CAST`, incluidos `1e20`, `1.7976931348623157e308` y `5e-324`.
+  - No depende de `precision` ni de `serialize_precision` del `php.ini` del hosting.
+  - `NULL` sigue siendo `NULL`. Sin cambios en el esquema (DOUBLE se mantiene), en el controlador ni en las vistas.
+- **Límite propio de DOUBLE (documentado, sin corrección posible):** valores con más de 17 cifras significativas se guardan como el double más cercano, por ejemplo `0.12345678901234567890123` → `0.12345678901234568`. Los datos originales (máximo 4 cifras) no se ven afectados.
+- **Pruebas (2026-12-03): 21/21 PASS.**
+  - Controlador: valores habituales, 9 decimales en edición (`2.99`, `21.6`, `0.30000000000000004`, `123456.78901234567`, `1500.75`, `0.00001`, `1e20`, `.5`, `12.`) guardados exactamente como `(float)` del texto, 0 → 0.0, vacío y ausente → NULL, validaciones y `delete()` intactos.
+  - Formularios HTTP: crear con 17 cifras (exacto), listado (`0.30`, `123,456.79`), editar con los valores exactos, **guardar sin cambios → fila idéntica**, nuevos decimales, 0 y NULL, eliminar el temporal, y `BU1032` sigue protegido.
+  - Los 18 originales, solo por GET, muestran precio y avance que equivalen exactamente al valor guardado.
+  - Checksums iniciales y finales iguales a la 4.14, con 7/18/3 y 313 registros. `MC3026` y `PC9999` conservan sus NULL.
+  - Temporales `ZT9901`–`ZT9904` eliminados.
 
 ## 5. Reglas generales del proyecto
 
