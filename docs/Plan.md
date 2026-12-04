@@ -501,6 +501,184 @@ $tiendas = $tienda->getAll();
   - Checksums iniciales y finales iguales a la 4.14, con 7/18/3 y 313 registros. `MC3026` y `PC9999` conservan sus NULL.
   - Temporales `ZT9901`–`ZT9904` eliminados.
 
+### 4.17 Plantilla Bootstrap del dashboard (tarea 4.1)
+
+- **Referencia:** ejemplo oficial [Dashboard de Bootstrap 5.3](https://getbootstrap.com/docs/5.3/examples/dashboard/), disponible al consultarlo (2026-12-03). Se tomó su estructura:
+  - barra superior oscura `navbar sticky-top bg-dark` con `data-bs-theme="dark"`;
+  - menú lateral `bg-body-tertiary` dentro de `offcanvas-md`;
+  - columnas `col-md-3 col-lg-2` / `col-md-9 col-lg-10`.
+
+  Se descartaron el gráfico (Chart.js), la búsqueda, los reportes, el selector de tema, los usuarios y los botones de exportar. Aviso de licencia (MIT, The Bootstrap Authors) y procedencia en la cabecera de `dashboard.css`.
+- **Decisiones de diseño:**
+  - Menú lateral con solo **Inicio, Tiendas y Títulos** (`nav nav-pills flex-column`). El enlace activo lleva `active` y `aria-current="page"`, en azul sobre `--bs-primary-bg-subtle`.
+  - Fondo `bg-light`, tipografía y colores de Bootstrap, y tarjetas `card shadow-sm`. El pie de página va dentro del área principal.
+  - El CSS propio solo usa variables de Bootstrap.
+  - Se añade `bootstrap.bundle.min.js` 5.3.3 (CDN con SRI `sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz`, verificado) porque el offcanvas lo necesita.
+  - No hace falta `dashboard.js`: el menú se abre y cierra con los atributos `data-bs-*` de Bootstrap.
+- **Recursos creados:**
+  - `assets/css/dashboard.css`: barra superior, menú lateral, enlace activo, menú fijo desde `md`, ancho del offcanvas en móvil y `min-width: 0` en el área principal para que las tablas anchas no ensanchen la página.
+  - `assets/img/favicon.svg`: libro abierto con el azul de Bootstrap.
+  - Los marcadores vacíos existentes (`styles.css`, `app.js`, `validation.js`, `logo.png`) no se tocaron.
+- **Responsive:** en escritorio (≥ 768 px) el menú es visible, fijo bajo la barra superior y con la altura de la ventana. En móvil se oculta y se abre desde la izquierda con el botón de la barra superior, como un offcanvas de 280 px con fondo oscurecido; se cierra con su botón ×.
+- **Rutas:** todos los recursos y enlaces son relativos, sin `localhost`, rutas del sistema ni barra inicial. Se probaron con un prefijo `''` desde la raíz y `'../../'` desde `views/tiendas/`. La solución definitiva de rutas compartidas corresponde a la 4.2.
+- **Pruebas (2026-12-03): 22/22 PASS** en Chrome 158 headless con una página temporal de demostración, ya eliminada, con cifras ilustrativas (7/18/3) sin conexión a MySQL:
+  - Bootstrap se carga; barra superior oscura; menú visible en escritorio; menú móvil que se abre y se cierra con clics reales.
+  - Área principal adaptada y tarjetas en fila en escritorio y apiladas en móvil.
+  - Enlaces con cambio de color al pasar el ratón y navegación activa distinguible.
+  - Sin desbordamiento horizontal (también con el menú abierto); favicon SVG 200 `image/svg+xml`.
+  - Navegación real: desde la raíz a Tiendas, desde `views/tiendas/` a Títulos e Inicio, y desde el menú móvil.
+  - Sin errores funcionales en la consola. El único error registrado fue el `favicon.ico` 404 de una vista CRUD, que todavía no enlaza el SVG (se resolverá en la 4.2/4.4).
+  - Defecto encontrado y corregido durante la prueba: `navbar-expand` ocultaba el botón del menú en móvil. Se quitó esa clase, que la plantilla oficial tampoco usa.
+- **Regresión:** los listados de tiendas (7) y títulos (18) funcionan sin cambios. Checksums de las 11 tablas iguales a la 4.14, con 7/18/3 y 313 registros (sin escrituras).
+- **Evidencias** (plantilla preliminar, no el dashboard definitivo): `docs/evidencias/fase-4/01-plantilla-escritorio.png` y `02-plantilla-movil.png`.
+- **Verificación previa:**
+  - `models/Titulo.php` usa `sprintf('%.17g', …)`, el formato correcto (no `%.17h`).
+  - La fase 3 está integrada en `origin/main` (merge del PR #1, `cd53f21`); el `main` local no está actualizado. `feature/dashboard` parte de `e227beb`, con el mismo contenido que `origin/main`.
+- **Preparación para la 4.2:** dividir la estructura en `includes/header.php` (hasta la apertura de `<main>`, con el favicon, el CSS y la barra superior), `includes/sidebar.php` (menú con el enlace activo) e `includes/footer.php` (pie y `bootstrap.bundle`).
+  - Recibirán el título de la página, la opción activa y el prefijo de ruta, calculado una sola vez según la profundidad de la vista.
+
+### 4.18 Componentes header, sidebar y footer (tarea 4.2)
+
+- **Componentes** (en `includes/`, sin clases ni sistema de rutas):
+  - `header.php`: `DOCTYPE`, `<html lang="es">`, `<head>` (UTF-8, viewport, título, favicon, Bootstrap CSS 5.3.3 con SRI y `dashboard.css`), barra superior con el botón del menú móvil, apertura de la distribución, `require_once __DIR__ . '/sidebar.php'` y apertura de `<main>`. No ejecuta SQL ni inicia sesiones.
+  - `sidebar.php`: menú con solo Inicio, Tiendas y Títulos, dentro del offcanvas de la 4.1. Elimina sus variables auxiliares al terminar.
+  - `footer.php`: pie "BookManager — Sistema de gestión de librerías", cierre de `<main>` y de los contenedores, Bootstrap Bundle JS 5.3.3 con SRI (única carga) y cierre de `body` y `html`.
+- **Variables** que define cada página en su código, nunca a partir de datos del usuario:
+  - `$pageTitle`: se muestra como "título | BookManager" y se escapa con `htmlspecialchars()`.
+  - `$activePage`: `inicio`, `tiendas` o `titulos`; un valor desconocido no marca ninguna opción.
+  - `$basePath`: `./` en la raíz y `../../` en `views/<módulo>/`.
+
+  Si una variable falta se usan `BookManager`, ninguna opción activa y `./`. Un `$basePath` que no sea `./` o una serie de `../` (absoluto, dominio, unidad de disco) lanza `LogicException` antes de enviar HTML.
+- **Uso** (por ejemplo, en `views/titulos/editar.php`):
+
+  ```php
+  // Antes: sesión, CSRF, consultas, redirecciones y códigos HTTP.
+  $pageTitle = 'Editar título';
+  $activePage = 'titulos';
+  $basePath = '../../';
+  require_once __DIR__ . '/../../includes/header.php';
+  // Contenido de la página (dentro de <main>).
+  require_once __DIR__ . '/../../includes/footer.php';
+  ```
+
+- **Rutas:** `require_once` usa rutas del sistema de archivos con `__DIR__`; las URLs del navegador se forman con `$basePath` y son relativas. Así funcionan en la raíz del dominio o en cualquier subdirectorio, sin `localhost`, dominios ni rutas absolutas.
+- **Navegación activa:** el enlace de `$activePage` lleva `active` y `aria-current="page"`. Las páginas de crear, editar y eliminar usan la clave de su módulo.
+- **Responsive:** el mismo de la 4.1. El menú es fijo en escritorio; en móvil es un offcanvas desde la izquierda de 280 px con fondo oscurecido y botón de cierre. `dashboard.css` no cambió y no hay JavaScript propio.
+- **Pruebas (2026-12-03): 57/57 PASS**, con tres páginas temporales (ya eliminadas) en la raíz, `views/tiendas/` y `views/titulos/`. Se ejecutaron tres veces seguidas sin fallos.
+  - **28 pruebas HTTP y de estructura:**
+    - `php -l` de los tres componentes;
+    - una sola etiqueta `html`, `head`, `body`, `main`, `header`, `footer` y `nav`, con `<div>` equilibrados;
+    - el pie dentro de `<main>`;
+    - Bootstrap una sola vez con SRI;
+    - sin rutas absolutas;
+    - título escapado;
+    - sesión, cabeceras, redirección 303 y código 404 fijados antes del header sin avisos de "headers already sent";
+    - valores por defecto, `$basePath` inválidos rechazados y sin variables filtradas.
+  - **29 pruebas en Chrome 158 headless** (1366×768 y 390×844):
+    - título dinámico;
+    - CSS, `dashboard.css`, favicon y Bundle JS cargados;
+    - menú en escritorio, y apertura y cierre del menú móvil con clics reales;
+    - rutas y navegación real desde la raíz, `views/tiendas/` y `views/titulos/`;
+    - funcionamiento bajo un subdirectorio simulado (`/cursos/BookManager/`, sin peticiones fuera de él);
+    - Inicio, Tiendas y Títulos activos (Títulos en una página secundaria);
+    - el pie al fondo;
+    - sin desbordamiento, también con una tabla ancha;
+    - sin errores funcionales en la consola;
+    - el `<script>` del título no se ejecuta.
+  - En el primer intento un clic de navegación agotó la espera de 10 s. No se reprodujo en las tres ejecuciones completas posteriores; el clic se comprobó aislado.
+- **Regresión:** los listados de tiendas (7) y títulos (18) funcionan. Checksums de las 11 tablas iguales a la 4.14, con 7/18/3 y 313 registros (sin escrituras). `index.php` y las vistas CRUD no se modificaron; siguen con su HTML propio hasta la 4.4.
+- **Evidencias:** `docs/evidencias/fase-4/03-componentes-escritorio.png` y `04-menu-movil.png`.
+- **Preparación para la 4.3:** `index.php` definirá `$pageTitle = 'Inicio'`, `$activePage = 'inicio'` y `$basePath = './'`, incluirá los componentes y mostrará los totales reales de MySQL.
+
+### 4.19 Página de inicio (tarea 4.3)
+
+- **Implementación:** `index.php` es el dashboard definitivo. Contiene:
+  - el título "Dashboard" y el subtítulo "Sistema de gestión de librerías";
+  - tres tarjetas: Tiendas registradas y Títulos registrados, con enlace a su listado, y Publicadores registrados, sin enlace porque no existe un CRUD de publicadores;
+  - un texto de bienvenida;
+  - accesos rápidos: Ver tiendas, Ver títulos, Registrar tienda y Registrar título.
+- **Componentes:** sigue el contrato de la 4.2 (`$pageTitle = 'Inicio'`, `$activePage = 'inicio'`, `$basePath = './'`). Las consultas y el código HTTP se resuelven antes de `includes/header.php`. No repite el `DOCTYPE`, la barra, el menú, Bootstrap ni el favicon.
+- **Conteos dinámicos:** una sola conexión PDO (`Database`) compartida por `Tienda`, `Titulo` y `Publicador`, y los métodos existentes de los controladores:
+  - `count($tiendaController->index())`;
+  - `count($tituloController->index())`;
+  - `count($tituloController->getPublicadores())`.
+
+  No hay SQL en `index.php` ni métodos nuevos, y los valores no están escritos en el código.
+- **Accesos rápidos:** URLs relativas con `$basePath` (`./views/...`), válidas en la raíz o en un subdirectorio del dominio.
+- **Errores:** si falla la conexión o una consulta:
+  - responde HTTP 500 con un mensaje genérico `alert-danger` dentro del dashboard;
+  - las tarjetas muestran "No disponible", nunca un número ni un 0;
+  - se conservan el menú, los accesos rápidos y el pie;
+  - el detalle técnico va a `error_log()`.
+
+  Los totales se guardan como `null` hasta obtenerse, para distinguir una consulta fallida de una que devuelve cero registros.
+- **Pruebas (2026-12-03): 40/40 PASS.**
+  - **18 pruebas HTTP:**
+    - `php -l`; HTTP 200;
+    - componentes sin duplicados; Bootstrap una vez con SRI;
+    - totales 7/18/3;
+    - conteo dinámico: el título temporal `ZZ4301`, inexistente antes de la prueba, se creó con `crear.php` (18 → 19) y se eliminó con `eliminar.php` (19 → 18). La baja se ejecuta en un `finally`, con una limpieza directa del identificador temporal como respaldo, que no hizo falta;
+    - conexión fallida con `php -n` (sin `pdo_mysql`): HTTP 500, tres "No disponible", mensaje genérico, navegación conservada y sin detalles técnicos. El log registró `index.php: could not find driver`.
+  - **22 pruebas en Chrome 158 headless** (1366×768 y 390×844):
+    - componentes, CSS, `dashboard.css`, JS y favicon cargados una sola vez;
+    - Inicio activo; menú en escritorio, y menú móvil que se abre y se cierra;
+    - totales 7/18/3 en pantalla;
+    - tarjetas en fila en escritorio y apiladas en móvil, sin desbordamiento y con el pie al fondo;
+    - los cuatro accesos rápidos y el enlace de la tarjeta navegan a su vista;
+    - funcionamiento bajo `/cursos/BookManager/` sin peticiones fuera del subdirectorio;
+    - sin errores funcionales en la consola. Solo el `favicon.ico` 404 de las vistas CRUD, que se integran en la 4.4.
+- **Regresión e integridad:** los listados de tiendas y títulos funcionan. Checksums de las 11 tablas iguales a la 4.14 antes y después, con 7/18/3, 313 registros y ningún registro temporal.
+- **Evidencias:** `docs/evidencias/fase-4/05-dashboard-escritorio.png` y `06-dashboard-movil.png`.
+
+### 4.20 Vistas y navegación unificadas (tarea 4.4)
+
+- **Integración:** las ocho vistas CRUD (`views/tiendas/*.php` y `views/titulos/*.php`) usan ahora `includes/header.php` y `includes/footer.php`.
+  - Se quitó de cada vista solo la estructura que ahora aportan los componentes: `DOCTYPE`, `html`, `head` con viewport, título y Bootstrap CSS, y `body`.
+  - El contenedor `container-fluid py-4` pasó a ser `<div class="py-3">`, para no duplicar el relleno lateral de `<main>`.
+  - Cada vista define `$pageTitle` (el mismo título que antes), `$activePage` (`tiendas` o `titulos`, también en crear, editar y eliminar) y `$basePath = '../../'`.
+
+  Las variables se definen después de toda la lógica: sesión, CSRF, validación del id, consultas, códigos HTTP y redirecciones. Se conservan las funciones locales (`e()`, `formatDecimal()`, `datetimeLocalValue()`…).
+- **Funcionalidad conservada:**
+  - El HTML propio de las vistas en 12 estados GET se comparó antes y después de la integración: listados, formularios, editar y eliminar, y respuestas 400 y 404. Es **idéntico byte a byte** (normalizando el token CSRF), con los mismos códigos HTTP.
+  - `dashboard.css` no cambió y no se añadió JavaScript.
+- **Corrección mínima (defecto previo de la fase 2):** ante un error de conexión, `views/tiendas/index.php` y el POST de `views/tiendas/crear.php` mostraban el mensaje genérico pero respondían 200. Se añadió `http_response_code(500)` en sus dos `catch`, igual que en las vistas de títulos. El caso de `tiendas/crear.php` se comprobó mediante POST, porque su GET no consulta MySQL. Ni los modelos ni los controladores cambiaron.
+- **Navegación:**
+  - Las nueve páginas tienen la misma barra, el mismo menú (Inicio, Tiendas, Títulos) con el módulo activo y el mismo pie.
+  - Los formularios, los botones Cancelar y las redirecciones siguen con sus rutas relativas (`index.php`, `editar.php?id=…`).
+- **Favicon:** las nueve páginas enlazan `assets/img/favicon.svg`. En todo el recorrido no hubo **ninguna** petición a `favicon.ico`: el 404 de las fases anteriores desapareció.
+- **Pruebas (2026-12-03): 57/57 PASS.**
+  - **Recorrido en Chrome 158 headless (30 pruebas):**
+    - **Dashboard:** conteos 7/18/3; los cuatro accesos rápidos.
+    - **Tiendas:** 7 filas; alta del temporal `Z944` con mensaje de éxito; edición (id de solo lectura); cancelar y confirmar la eliminación; vuelven a ser 7.
+    - **Títulos:** 18 filas; alta del temporal `ZZ4401`, con el publicador de un selector dinámico de 3 opciones; edición con cambio de publicador; guardar sin cambios conserva `19.99`, `0.30000000000000004`, el 0 y los segundos de la fecha; cancelar y confirmar la eliminación; vuelven a ser 18.
+    - **Revisión de las nueve páginas** a 1366×768 y 390×844: estructura única, Bootstrap una vez con SRI, `dashboard.css`, `favicon.svg`, módulo activo, pie al fondo, sin desbordamiento, botones utilizables, y menú móvil que se abre y se cierra en cada página.
+    - **Tablas:** se desplazan dentro de `.table-responsive`.
+    - **Subdirectorio:** navegación completa bajo `/cursos/BookManager/`, con un POST de validación incluido, sin salir del prefijo.
+    - **Consola:** sin errores.
+  - **Seguridad y validación por HTTP (27 pruebas):**
+    - campos obligatorios con los valores conservados; ids duplicados (6380, BU1032);
+    - precio negativo rechazado, precio 0 aceptado y NULL conservado al editar sin cambios;
+    - publicador inexistente rechazado;
+    - ids inválidos 400 e inexistentes 404, conservando el dashboard;
+    - CSRF ausente, vacío o inválido → 400;
+    - un GET de `eliminar.php` no escribe nada;
+    - eliminación con referencias rechazada (6380, BU1032);
+    - redirecciones 303;
+    - el mensaje de éxito de títulos no aparece en tiendas y se muestra una sola vez;
+    - error de conexión (`php -n`) en las nueve páginas (en `tiendas/crear.php`, mediante POST): HTTP 500, con el dashboard y un mensaje genérico, sin detalles internos;
+    - sin avisos "headers already sent" en los logs.
+  - **Temporales:** `Z944`, `Z945`, `ZZ4401`, `ZZ4402` y `ZZ4403`, inexistentes antes de las pruebas. Se eliminaron mediante el CRUD, con una limpieza garantizada en un `finally` que no tuvo que borrar nada. `MC3026` no se tocó.
+  - **Fallos de las pruebas, corregidos en los scripts:**
+    - se esperaba que `tipo` fuera obligatorio, pero es opcional desde la fase 3;
+    - el GET de `tiendas/crear.php` no usa MySQL, así que el error de conexión se comprobó con un POST;
+    - los `required` de HTML5 impedían enviar el formulario vacío, y se usó `noValidate` solo para comprobar la validación del servidor.
+- **Revisión visual:** se revisaron las 11 capturas. El diseño es coherente con la plantilla aprobada, con espaciados uniformes, formularios en dos columnas en escritorio y en una en móvil, y mensajes visibles. No hizo falta ningún cambio visual.
+- **Evidencias** (en `docs/evidencias/fase-4/`; se conservan la 01 a la 06):
+  - `07-tiendas-listado.png`, `08-tiendas-crear.png`, `09-tiendas-editar.png` y `10-tiendas-eliminar.png`;
+  - `11-titulos-listado.png`, `12-titulos-crear.png`, `13-titulos-editar.png` y `14-titulos-eliminar.png`;
+  - `15-tiendas-movil.png`, `16-titulos-movil.png` y `17-menu-movil.png`.
+- **Checksums:** iguales a la 4.14 antes y después de todas las pruebas, con 7 tiendas, 18 títulos, 3 publicadores, 11 tablas, 313 registros y ningún temporal.
+
 ## 5. Reglas generales del proyecto
 
 1. Usar POO con **propiedades privadas**.
@@ -600,7 +778,7 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 - [x] 2.6 Implementar la eliminación.
 - [x] 2.7 Probar el CRUD completo.
 
-**Fase 2 completada (2026-12-03):** CRUD de tiendas implementado y validado en navegador (sección 4.7). Pendiente de commit.
+**Fase 2 completada (2026-12-03):** CRUD de tiendas implementado y validado en navegador (sección 4.7). Integrada en `main`.
 
 ### Fase 3 — CRUD de títulos
 
@@ -613,14 +791,16 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 - [x] 3.7 Implementar la eliminación.
 - [x] 3.8 Probar el CRUD completo.
 
-**Fase 3 completada (2026-12-03):** CRUD de títulos implementado y validado en navegador (sección 4.15). Pendiente de commit.
+**Fase 3 completada (2026-12-03):** CRUD de títulos implementado y validado en navegador (sección 4.15). Integrada en `main`.
 
 ### Fase 4 — Dashboard
 
-- [ ] 4.1 Integrar una plantilla Bootstrap 5.
-- [ ] 4.2 Implementar header, sidebar y footer.
-- [ ] 4.3 Implementar la página de inicio.
-- [ ] 4.4 Unificar las vistas y la navegación.
+- [x] 4.1 Integrar una plantilla Bootstrap 5.
+- [x] 4.2 Implementar header, sidebar y footer.
+- [x] 4.3 Implementar la página de inicio.
+- [x] 4.4 Unificar las vistas y la navegación.
+
+**Fase 4 completada (2026-12-03):** dashboard, componentes compartidos e integración de las ocho vistas CRUD, validados en navegador (secciones 4.17–4.20). Pendiente de commit.
 
 ### Fase 5 — Entrega
 

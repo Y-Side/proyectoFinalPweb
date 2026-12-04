@@ -70,6 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // El detalle técnico va al log del servidor; al usuario solo se le muestra un mensaje general.
             error_log('views/tiendas/crear.php: ' . $exception->getMessage());
             $message = 'No se pudo conectar con la base de datos. Inténtelo más tarde.';
+            http_response_code(500);
         }
     }
 }
@@ -88,20 +89,15 @@ $labels = [
     'terminos' => 'Términos',
 ];
 $required = ['id_tienda', 'nombre_tienda'];
+
+// Componentes compartidos del dashboard (barra superior, menú lateral y pie).
+$pageTitle = 'Registrar tienda';
+$activePage = 'tiendas';
+$basePath = '../../';
+
+require_once __DIR__ . '/../../includes/header.php';
 ?>
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Registrar tienda | BookManager</title>
-    <link rel="stylesheet"
-          href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH"
-          crossorigin="anonymous">
-</head>
-<body class="bg-light">
-<div class="container-fluid py-4">
+<div class="py-3">
     <div class="card shadow-sm">
         <div class="card-header">
             <h1 class="h4 mb-0">Registrar tienda</h1>
@@ -150,5 +146,4 @@ $required = ['id_tienda', 'nombre_tienda'];
         </div>
     </div>
 </div>
-</body>
-</html>
+<?php require_once __DIR__ . '/../../includes/footer.php'; ?>
