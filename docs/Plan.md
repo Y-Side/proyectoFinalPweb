@@ -85,12 +85,33 @@ BookManager/
 | Clase | Responsabilidad |
 |---|---|
 | `Database` | **Implementada (1.4).** Lee `config/database.local.php` en el constructor y `getConnection()` devuelve un PDO (`ERRMODE_EXCEPTION`, `FETCH_ASSOC`, sin emulación de sentencias preparadas, `utf8mb4`), reutilizado dentro de la misma instancia. No captura excepciones: las gestionan los controladores. Uso: `require_once __DIR__ . '/../config/Database.php'; $db = (new Database())->getConnection();` |
-| `Tienda` | Propiedades privadas de la tienda, constructor, getters y métodos CRUD (`listar`, `buscarPorId`, `crear`, `actualizar`, `eliminar`, `tieneReferencias`), todos con consultas preparadas |
+| `Tienda` | **Implementada (2.1).** CRUD de la tabla `tiendas` con consultas preparadas y parámetros nombrados. Recibe el PDO por el constructor (`new Tienda($db)`) y no crea su propia conexión. Tiene 8 propiedades privadas, una por columna real (`idTienda`, `nombreTienda`, `direccTienda`, `ciudad`, `estado`, `pais`, `codPostal`, `terminos`), que se asignan con un método privado antes de `create()`/`update()`. Métodos: `getAll()` (ordenado por nombre), `getById()` (o `null`), `create()` (con el `id_tienda` manual), `update()` (no cambia la PK), `delete()` (`false` si no existe o tiene referencias), `exists()` y `hasReferences()` (comprueba `ventas`, `descuento` y `detalle_venta`). Ver la sección 4.1 |
 | `Titulo` | Propiedades privadas del libro, constructor, getters y métodos CRUD con consultas preparadas. El listado incluye `nombre_pub` mediante `JOIN` |
 | `Publicador` | Consultar las editoriales disponibles (`listar`, `existe`) para el selector de títulos |
 | `TiendaController` / `TituloController` | Recibir los datos de los formularios, validarlos, verificar CSRF, invocar al modelo, preparar los mensajes de error o éxito y redirigir |
 
 Las vistas solo muestran datos. Nunca ejecutan SQL.
+
+### 4.1 Modelo `Tienda`: uso, pruebas y límites
+
+```php
+require_once __DIR__ . '/../config/Database.php';
+require_once __DIR__ . '/../models/Tienda.php';
+
+$db = (new Database())->getConnection();
+$tienda = new Tienda($db);   // la conexión se inyecta por el constructor
+$tiendas = $tienda->getAll();
+```
+
+- **Pruebas (2026-12-03):** prueba temporal con la clase `Database`, ya eliminada. Dio 21/21 PASS:
+  - `getAll()` devuelve 7 tiendas ordenadas por nombre.
+  - `getById()` y `exists()` funcionan con IDs existentes e inexistentes.
+  - Ciclo completo de crear, leer, editar (también con los mismos datos) y eliminar sobre la tienda de prueba `9999`.
+  - `hasReferences()` detecta las 7 tiendas originales.
+  - `delete()` rechaza `7066`.
+  - Los datos de `tiendas`, `ventas`, `descuento` y `detalle_venta` quedaron idénticos antes y después, y siguen los 313 registros.
+- **Límite de `hasReferences()`:** **no equivale a una clave foránea** ni da atomicidad. Entre la comprobación y el `DELETE`, otra conexión podría insertar una referencia (condición de carrera), y MyISAM no permite envolver ambas operaciones en una transacción. Además, el SQL ejecutado fuera de la aplicación no pasa por esta comprobación. Es suficiente para el uso normal de BookManager, pero no garantiza la integridad a nivel de base de datos (`docs/modelo-datos.md`, sección 22.1).
+- El modelo **no valida** los datos: campos vacíos, longitudes y duplicados se validarán en `TiendaController` (tarea 2.2). Si los datos no son válidos para MySQL, la `PDOException` se propaga.
 
 ## 5. Reglas generales del proyecto
 
@@ -183,7 +204,7 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 
 ### Fase 2 — CRUD de tiendas
 
-- [ ] 2.1 Implementar el modelo `Tienda`.
+- [x] 2.1 Implementar el modelo `Tienda`.
 - [ ] 2.2 Implementar `TiendaController`.
 - [ ] 2.3 Implementar el listado.
 - [ ] 2.4 Implementar la creación.
