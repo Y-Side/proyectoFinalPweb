@@ -501,6 +501,42 @@ $tiendas = $tienda->getAll();
   - Checksums iniciales y finales iguales a la 4.14, con 7/18/3 y 313 registros. `MC3026` y `PC9999` conservan sus NULL.
   - Temporales `ZT9901`–`ZT9904` eliminados.
 
+### 4.17 Plantilla Bootstrap del dashboard (tarea 4.1)
+
+- **Referencia:** ejemplo oficial [Dashboard de Bootstrap 5.3](https://getbootstrap.com/docs/5.3/examples/dashboard/), disponible al consultarlo (2026-12-03). Se tomó su estructura:
+  - barra superior oscura `navbar sticky-top bg-dark` con `data-bs-theme="dark"`;
+  - menú lateral `bg-body-tertiary` dentro de `offcanvas-md`;
+  - columnas `col-md-3 col-lg-2` / `col-md-9 col-lg-10`.
+
+  Se descartaron el gráfico (Chart.js), la búsqueda, los reportes, el selector de tema, los usuarios y los botones de exportar. Aviso de licencia (MIT, The Bootstrap Authors) y procedencia en la cabecera de `dashboard.css`.
+- **Decisiones de diseño:**
+  - Menú lateral con solo **Inicio, Tiendas y Títulos** (`nav nav-pills flex-column`). El enlace activo lleva `active` y `aria-current="page"`, en azul sobre `--bs-primary-bg-subtle`.
+  - Fondo `bg-light`, tipografía y colores de Bootstrap, y tarjetas `card shadow-sm`. El pie de página va dentro del área principal.
+  - El CSS propio solo usa variables de Bootstrap.
+  - Se añade `bootstrap.bundle.min.js` 5.3.3 (CDN con SRI `sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz`, verificado) porque el offcanvas lo necesita.
+  - No hace falta `dashboard.js`: el menú se abre y cierra con los atributos `data-bs-*` de Bootstrap.
+- **Recursos creados:**
+  - `assets/css/dashboard.css`: barra superior, menú lateral, enlace activo, menú fijo desde `md`, ancho del offcanvas en móvil y `min-width: 0` en el área principal para que las tablas anchas no ensanchen la página.
+  - `assets/img/favicon.svg`: libro abierto con el azul de Bootstrap.
+  - Los marcadores vacíos existentes (`styles.css`, `app.js`, `validation.js`, `logo.png`) no se tocaron.
+- **Responsive:** en escritorio (≥ 768 px) el menú es visible, fijo bajo la barra superior y con la altura de la ventana. En móvil se oculta y se abre desde la izquierda con el botón de la barra superior, como un offcanvas de 280 px con fondo oscurecido; se cierra con su botón ×.
+- **Rutas:** todos los recursos y enlaces son relativos, sin `localhost`, rutas del sistema ni barra inicial. Se probaron con un prefijo `''` desde la raíz y `'../../'` desde `views/tiendas/`. La solución definitiva de rutas compartidas corresponde a la 4.2.
+- **Pruebas (2026-12-03): 22/22 PASS** en Chrome 158 headless con una página temporal de demostración, ya eliminada, con cifras ilustrativas (7/18/3) sin conexión a MySQL:
+  - Bootstrap se carga; barra superior oscura; menú visible en escritorio; menú móvil que se abre y se cierra con clics reales.
+  - Área principal adaptada y tarjetas en fila en escritorio y apiladas en móvil.
+  - Enlaces con cambio de color al pasar el ratón y navegación activa distinguible.
+  - Sin desbordamiento horizontal (también con el menú abierto); favicon SVG 200 `image/svg+xml`.
+  - Navegación real: desde la raíz a Tiendas, desde `views/tiendas/` a Títulos e Inicio, y desde el menú móvil.
+  - Sin errores funcionales en la consola. El único error registrado fue el `favicon.ico` 404 de una vista CRUD, que todavía no enlaza el SVG (se resolverá en la 4.2/4.4).
+  - Defecto encontrado y corregido durante la prueba: `navbar-expand` ocultaba el botón del menú en móvil. Se quitó esa clase, que la plantilla oficial tampoco usa.
+- **Regresión:** los listados de tiendas (7) y títulos (18) funcionan sin cambios. Checksums de las 11 tablas iguales a la 4.14, con 7/18/3 y 313 registros (sin escrituras).
+- **Evidencias** (plantilla preliminar, no el dashboard definitivo): `docs/evidencias/fase-4/01-plantilla-escritorio.png` y `02-plantilla-movil.png`.
+- **Verificación previa:**
+  - `models/Titulo.php` usa `sprintf('%.17g', …)`, el formato correcto (no `%.17h`).
+  - La fase 3 está integrada en `origin/main` (merge del PR #1, `cd53f21`); el `main` local no está actualizado. `feature/dashboard` parte de `e227beb`, con el mismo contenido que `origin/main`.
+- **Preparación para la 4.2:** dividir la estructura en `includes/header.php` (hasta la apertura de `<main>`, con el favicon, el CSS y la barra superior), `includes/sidebar.php` (menú con el enlace activo) e `includes/footer.php` (pie y `bootstrap.bundle`).
+  - Recibirán el título de la página, la opción activa y el prefijo de ruta, calculado una sola vez según la profundidad de la vista.
+
 ## 5. Reglas generales del proyecto
 
 1. Usar POO con **propiedades privadas**.
@@ -600,7 +636,7 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 - [x] 2.6 Implementar la eliminación.
 - [x] 2.7 Probar el CRUD completo.
 
-**Fase 2 completada (2026-12-03):** CRUD de tiendas implementado y validado en navegador (sección 4.7). Pendiente de commit.
+**Fase 2 completada (2026-12-03):** CRUD de tiendas implementado y validado en navegador (sección 4.7). Integrada en `main`.
 
 ### Fase 3 — CRUD de títulos
 
@@ -613,11 +649,11 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 - [x] 3.7 Implementar la eliminación.
 - [x] 3.8 Probar el CRUD completo.
 
-**Fase 3 completada (2026-12-03):** CRUD de títulos implementado y validado en navegador (sección 4.15). Pendiente de commit.
+**Fase 3 completada (2026-12-03):** CRUD de títulos implementado y validado en navegador (sección 4.15). Integrada en `main`.
 
 ### Fase 4 — Dashboard
 
-- [ ] 4.1 Integrar una plantilla Bootstrap 5.
+- [x] 4.1 Integrar una plantilla Bootstrap 5.
 - [ ] 4.2 Implementar header, sidebar y footer.
 - [ ] 4.3 Implementar la página de inicio.
 - [ ] 4.4 Unificar las vistas y la navegación.
