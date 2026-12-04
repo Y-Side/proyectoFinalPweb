@@ -88,7 +88,8 @@ BookManager/
 | `Tienda` | **Implementada (2.1).** CRUD de la tabla `tiendas` con consultas preparadas y parámetros nombrados. Recibe el PDO por el constructor (`new Tienda($db)`) y no crea su propia conexión. Tiene 8 propiedades privadas, una por columna real (`idTienda`, `nombreTienda`, `direccTienda`, `ciudad`, `estado`, `pais`, `codPostal`, `terminos`), que se asignan con un método privado antes de `create()`/`update()`. Métodos: `getAll()` (ordenado por nombre), `getById()` (o `null`), `create()` (con el `id_tienda` manual), `update()` (no cambia la PK), `delete()` (`false` si no existe o tiene referencias), `exists()` y `hasReferences()` (comprueba `ventas`, `descuento` y `detalle_venta`). Ver la sección 4.1 |
 | `Titulo` | Propiedades privadas del libro, constructor, getters y métodos CRUD con consultas preparadas. El listado incluye `nombre_pub` mediante `JOIN` |
 | `Publicador` | Consultar las editoriales disponibles (`listar`, `existe`) para el selector de títulos |
-| `TiendaController` / `TituloController` | Recibir los datos de los formularios, validarlos, verificar CSRF, invocar al modelo, preparar los mensajes de error o éxito y redirigir |
+| `TiendaController` | **Implementado (2.2).** Recibe un `Tienda` por el constructor (`new TiendaController(new Tienda($db))`), valida y normaliza los datos, coordina el CRUD y devuelve `['success', 'message', 'errors']`. No ejecuta SQL, no genera HTML y no lee `$_POST`/`$_GET`. Ver la sección 4.2 |
+| `TituloController` | Recibir los datos de los formularios, validarlos, invocar al modelo y preparar los mensajes de error o éxito |
 
 Las vistas solo muestran datos. Nunca ejecutan SQL.
 
@@ -112,6 +113,32 @@ $tiendas = $tienda->getAll();
   - Los datos de `tiendas`, `ventas`, `descuento` y `detalle_venta` quedaron idénticos antes y después, y siguen los 313 registros.
 - **Límite de `hasReferences()`:** **no equivale a una clave foránea** ni da atomicidad. Entre la comprobación y el `DELETE`, otra conexión podría insertar una referencia (condición de carrera), y MyISAM no permite envolver ambas operaciones en una transacción. Además, el SQL ejecutado fuera de la aplicación no pasa por esta comprobación. Es suficiente para el uso normal de BookManager, pero no garantiza la integridad a nivel de base de datos (`docs/modelo-datos.md`, sección 22.1).
 - El modelo **no valida** los datos: campos vacíos, longitudes y duplicados se validarán en `TiendaController` (tarea 2.2). Si los datos no son válidos para MySQL, la `PDOException` se propaga.
+
+### 4.2 `TiendaController`: métodos, validaciones y respuestas
+
+| Método | Comportamiento |
+|---|---|
+| `index(): array` | Devuelve `getAll()`. Los errores de lectura **se propagan** (no se convierten en un listado vacío) |
+| `getById(string $id): ?array` | Devuelve `getById()` del modelo. Los errores también se propagan |
+| `create(array $data): array` | Valida, comprueba que el identificador no exista y registra |
+| `edit(string $id, array $data): array` | Comprueba que la tienda exista, valida y actualiza. El `id_tienda` de `$data` se descarta: se usa siempre `$id`. Guardar los mismos datos es válido |
+| `delete(string $id): array` | Comprueba que exista y que no tenga referencias (`hasReferences()`), elimina y comprueba el valor devuelto por `delete()` |
+
+**Validaciones** (`validate(array $data, bool $isCreate)`, devuelve los errores por campo):
+
+- **Obligatorios:** `id_tienda` (solo al crear) y `nombre_tienda`. Se rechazan los valores vacíos o compuestos solo por espacios.
+- **Opcionales:** los otros 6 campos admiten ``. Son `NOT NULL`, pero `` cumple esa restricción y ninguna regla del profesor los exige (`docs/modelo-datos.md`, secciones 16 y 19). Si un campo no llega, se guarda ``.
+- **Longitud máxima en caracteres:** 4, 40, 40, 15, 2, 3, 5 y 6. `mbstring` no está habilitado, así que se usa `mb_strlen()` si existe y, si no, `preg_match_all('/./us')`.
+- **Tipos y formato:** se rechazan los valores que no son `string` (arrays, números…) y el UTF-8 inválido. Se aplica `trim()`. No se convierte nada a número (`cod_postal` `01776` se conserva) y no se impone un formato a los identificadores (D6).
+- **Duplicados:** `exists()` antes de insertar. MySQL compara sin distinguir mayúsculas (`t901` = `T901`). Si aun así llega el error 1062, se traduce al mismo mensaje.
+- **Normalización:** al modelo solo llegan los 8 campos permitidos (7 en la edición), recortados. Los campos extra del formulario se descartan.
+
+**Respuesta** de `create()`, `edit()` y `delete()`: `[success => bool, message => string, errors => [campo => mensaje]]`. Las `PDOException` de estas operaciones se capturan y se devuelve un mensaje comprensible, sin SQL, trazas ni credenciales. El detalle técnico va a `error_log()`. Casos traducidos: 1062 (identificador duplicado), 1366 y 3988 (caracteres que no existen en `latin1`, como `✓` o `漢`).
+
+- **Pruebas (2026-12-03):** prueba temporal con `Database` y `Tienda`, ya eliminada. Dio 32/32 PASS:
+  - Los 18 casos del enunciado.
+  - Comprobaciones adicionales: duplicado en minúsculas y de una tienda original, 40 caracteres con `ñ` aceptados, caracteres fuera de `latin1`, UTF-8 inválido, campos opcionales ausentes y validación en la edición.
+  - Se usaron solo los registros de prueba `T901`–`T903`, eliminados al final. Los datos originales quedaron idénticos (7 tiendas, 313 registros).
 
 ## 5. Reglas generales del proyecto
 
@@ -205,7 +232,7 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 ### Fase 2 — CRUD de tiendas
 
 - [x] 2.1 Implementar el modelo `Tienda`.
-- [ ] 2.2 Implementar `TiendaController`.
+- [x] 2.2 Implementar `TiendaController`.
 - [ ] 2.3 Implementar el listado.
 - [ ] 2.4 Implementar la creación.
 - [ ] 2.5 Implementar la edición.
