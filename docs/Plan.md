@@ -87,10 +87,10 @@ BookManager/
 |---|---|
 | `Database` | **Implementada (1.4).** Lee `config/database.local.php` en el constructor y `getConnection()` devuelve un PDO (`ERRMODE_EXCEPTION`, `FETCH_ASSOC`, sin emulación de sentencias preparadas, `utf8mb4`), reutilizado dentro de la misma instancia. No captura excepciones: las gestionan los controladores. Uso: `require_once __DIR__ . '/../config/Database.php'; $db = (new Database())->getConnection();` |
 | `Tienda` | **Implementada (2.1).** CRUD de la tabla `tiendas` con consultas preparadas y parámetros nombrados. Recibe el PDO por el constructor (`new Tienda($db)`) y no crea su propia conexión. Tiene 8 propiedades privadas, una por columna real (`idTienda`, `nombreTienda`, `direccTienda`, `ciudad`, `estado`, `pais`, `codPostal`, `terminos`), que se asignan con un método privado antes de `create()`/`update()`. Métodos: `getAll()` (ordenado por nombre), `getById()` (o `null`), `create()` (con el `id_tienda` manual), `update()` (no cambia la PK), `delete()` (`false` si no existe o tiene referencias), `exists()` y `hasReferences()` (comprueba `ventas`, `descuento` y `detalle_venta`). Ver la sección 4.1 |
-| `Titulo` | Propiedades privadas del libro, constructor, getters y métodos CRUD con consultas preparadas. El listado incluye `nombre_pub` mediante `JOIN` |
-| `Publicador` | Consultar las editoriales disponibles (`listar`, `existe`) para el selector de títulos |
+| `Titulo` | **Implementado (3.2).** CRUD de la tabla `titulos` con consultas preparadas y parámetros nombrados. Recibe el PDO por el constructor (`new Titulo($db)`). Tiene 10 propiedades privadas tipadas, una por columna (`precio` y `avance` `?float`, `totalVentas` `?int`, `contrato` `string`). Métodos: `getAll()` (con `LEFT JOIN publicadores` para `nombre_pub`, ordenado por título), `getById()`, `create()`, `update()` (no cambia la PK, sí el publicador), `delete()`, `exists()` y `hasReferences()`. Ver la sección 4.9 |
+| `Publicador` | **Implementado (3.1).** Solo consulta la tabla `publicadores` (`id_pub`, `nombre_pub`, `ciudad`, `estado`). Recibe el PDO por el constructor (`new Publicador($db)`). `getAll()` devuelve los publicadores ordenados por `nombre_pub`, para el selector de los formularios de títulos. `getById()` devuelve el publicador o `null`, para comprobar en el servidor que el `id_pub` elegido existe (no hay FK). Ver la sección 4.8 |
 | `TiendaController` | **Implementado (2.2).** Recibe un `Tienda` por el constructor (`new TiendaController(new Tienda($db))`), valida y normaliza los datos, coordina el CRUD y devuelve `['success', 'message', 'errors']`. No ejecuta SQL, no genera HTML y no lee `$_POST`/`$_GET`. Ver la sección 4.2 |
-| `TituloController` | Recibir los datos de los formularios, validarlos, invocar al modelo y preparar los mensajes de error o éxito |
+| `TituloController` | **Implementado (3.3).** Recibe `Titulo` y `Publicador` por el constructor (`new TituloController(new Titulo($db), new Publicador($db))`). Valida y normaliza los datos, comprueba que el publicador exista, coordina el CRUD y devuelve `['success', 'message', 'errors']`, igual que `TiendaController`. No ejecuta SQL, no genera HTML y no lee `$_POST`/`$_GET`. Ver la sección 4.10 |
 
 Las vistas solo muestran datos. Nunca ejecutan SQL.
 
@@ -245,6 +245,262 @@ $tiendas = $tienda->getAll();
 - **Datos:** el checksum de las 11 tablas coincide antes y después. Hay 7 tiendas, 18 títulos, 3 publicadores y 313 registros, y no queda ningún registro temporal.
 - **Git:** `git diff --check` sin avisos, `.env` y `config/database.local.php` siguen ignorados y ningún archivo pendiente contiene contraseñas.
 
+### 4.8 Modelo `Publicador` (tarea 3.1)
+
+- **Esquema real**, igual en el SQL original y en la base importada: `publicadores`, MyISAM `latin1`, con `id_pub` VARCHAR(4) como PK, `nombre_pub` VARCHAR(30), `ciudad` VARCHAR(15) y `estado` VARCHAR(2), todos `NOT NULL` y sin valores por defecto. Tiene 3 registros: `0736` New Age Books, `0877` Binnet & Hardley y `1389` Algodata Infosystems.
+- **Diseño:** solo tiene la propiedad privada `$db` y los métodos `getAll()` y `getById()`, con `prepare()`/`execute()` y parámetros nombrados. No lleva propiedades por columna porque no escribe, y no tiene `create()`, `update()`, `delete()` ni controlador propio. Las excepciones de PDO se propagan.
+- **Uso en el CRUD de títulos:**
+  - Las vistas de crear y editar cargarán el `<select>` con `getAll()` (valor `id_pub`, texto `nombre_pub`).
+  - `TituloController` validará con `getById()` que el `id_pub` recibido existe antes de guardar.
+  - El listado de títulos mostrará el nombre del publicador con un `JOIN`.
+- **Pruebas (2026-12-03):** 14/14 PASS con un script temporal, ya eliminado:
+  - 3 publicadores ordenados por nombre, con las 4 columnas iguales al SQL original.
+  - `getById()` con IDs existentes e inexistentes. `0736` conserva el cero y `736` no lo encuentra.
+  - `Binnet & Hardley` se recupera intacto.
+  - 5 IDs con inyección SQL devuelven `null`.
+  - El checksum de las 11 tablas es idéntico y siguen los 313 registros.
+
+### 4.9 Modelo `Titulo` (tarea 3.2)
+
+- **Esquema real**, igual en el SQL original y en la base importada:
+  - `id_titulo` VARCHAR(6), PK manual.
+  - `titulo` VARCHAR(60), `tipo` VARCHAR(15) e `id_pub` VARCHAR(4).
+  - `precio` y `avance`: DOUBLE NULL.
+  - `total_ventas`: INT NULL.
+  - `notas` VARCHAR(255), `fecha_pub` DATETIME y `contrato` VARCHAR(1), todos NOT NULL.
+  - Solo los tres campos numéricos tienen valor por defecto (`NULL`). La tabla es MyISAM, sin FK.
+  - Referencias a `id_titulo`: `detalle_venta`, `titulo_autor` y `derechos`.
+- **Relación con publicadores:** `id_pub` es una referencia **lógica**, sin FK. `getAll()` usa `LEFT JOIN`, así que un título con un `id_pub` inexistente seguiría apareciendo, con `nombre_pub = null`. `TituloController` deberá comprobar el `id_pub` con `Publicador::getById()`.
+- **Formato de `$data` desde el controlador**, ya validado y normalizado:
+  - Texto: `titulo`, `tipo`, `id_pub`, `notas` (admite `''`, D5) y `contrato` (`'0'`/`'1'`, no bool, D4).
+  - `fecha_pub`: texto `'Y-m-d H:i:s'`.
+  - `precio` y `avance`: `float` o `null`. `total_ventas`: `int` o `null`.
+  - `id_titulo` solo se usa en `create()`.
+  - El modelo **no convierte tipos**: con `strict_types`, un `''` en `precio` o un `'10'` en `total_ventas` lanzan `TypeError` en lugar de guardarse como 0. Un `int` en `precio` se acepta (int→float).
+- **NULL:** `null` se guarda como `NULL` (comprobado con `IS NULL` en SQL) y no equivale a 0. Si faltan los campos numéricos en `$data`, quedan en `NULL`. Al leer, `precio`/`avance` llegan como `float` o `null`, `total_ventas` como `int` o `null`, y `fecha_pub` y `contrato` como `string`.
+- **Eliminación:** `delete()` devuelve `false` si el título no existe o si `hasReferences()` encuentra registros en `detalle_venta`, `titulo_autor` o `derechos`. Si no, ejecuta el `DELETE` y exige que se haya eliminado una fila. Nunca borra datos de otras tablas.
+  - Hay **17 de 18** títulos originales con referencias. `MC3026` no tiene, pero es un registro original y no se elimina en las pruebas.
+  - Igual que en `Tienda`, esta comprobación protege la integridad **a nivel de aplicación**: **no equivale a una clave foránea** ni es atómica frente a escrituras concurrentes (MyISAM no tiene transacciones).
+- **Pruebas (2026-12-03):** 37/37 PASS con un script temporal, ya eliminado, y el título temporal `ZZ9001`, eliminado al final:
+  - Los 27 casos del enunciado.
+  - Los NULL originales de `MC3026` y `PC9999`, y las notas vacías de `MC3026`.
+  - Campos numéricos ausentes que quedan en NULL, `TypeError` con tipos incorrectos, caracteres especiales (`Ñandú`, `–`, `&`, `<`) e inyección SQL en el id.
+  - El checksum de las 11 tablas es idéntico: 7 tiendas, 18 títulos, 3 publicadores y 313 registros.
+
+### 4.10 `TituloController` (tarea 3.3)
+
+| Método | Comportamiento |
+|---|---|
+| `index()` / `getById()` / `getPublicadores()` | Delegan en `Titulo::getAll()`, `Titulo::getById()` y `Publicador::getAll()`. Los errores de lectura **se propagan** |
+| `create($data)` | Valida (también que el publicador exista), normaliza, comprueba que el id no exista y llama a `create()`. Comprueba el valor devuelto |
+| `edit($id, $data)` | Comprueba que el título exista, valida y normaliza **sin** `id_titulo` (se usa siempre `$id`) y llama a `update()`. Guardar los mismos datos es válido |
+| `delete($id)` | Comprueba que exista y que no tenga referencias (`detalle_venta`, `titulo_autor`, `derechos`), llama a `delete()` y comprueba el resultado |
+
+**Validación** (`validate()`; todos los campos deben llegar como `string` UTF-8 válido, se aplica `trim()` y las longitudes se miden en caracteres, como en `TiendaController`):
+
+| Campo | Regla |
+|---|---|
+| `id_titulo` | Obligatorio al crear, ≤ 6 y único (comparación sin distinguir mayúsculas). Sin formato impuesto e inmutable al editar |
+| `titulo` | Obligatorio, ≤ 60 |
+| `tipo` | ≤ 15. Admite `''` |
+| `id_pub` | Obligatorio, ≤ 4 y existente según `Publicador::getById()`. Se conserva como texto: `0736` ≠ `736` |
+| `precio` / `avance` | Opcionales. Patrón `^\d+(\.\d*)?$` o `^\.\d+$`, con punto decimal y sin exponentes, `INF` ni comas. Finitos tras convertirlos, **sin signo negativo** (incluido `-0`) y 0 permitido |
+| `total_ventas` | Opcional. Entero sin decimales entre 0 y 2147483647; el máximo se compara como texto para evitar desbordamientos |
+| `notas` | Opcional, ≤ 255. Vacío se guarda como `''` |
+| `fecha_pub` | Obligatoria. Acepta `Y-m-d\TH:i`, `Y-m-d\TH:i:s` (`datetime-local`) o `Y-m-d H:i:s` (SQL). Debe ser una fecha real (`checkdate`), con hora válida y dentro del rango de DATETIME (1000-01-01 a 9999-12-31). Sin restricción de fechas futuras |
+| `contrato` | Obligatorio. Solo los textos `'0'` o `'1'`. No se usa `empty()`, para que `'0'` sea válido |
+
+**Normalización** (`normalize()`): solo pasan al modelo los 10 campos permitidos (9 al editar), sin espacios en los extremos.
+
+- `precio` y `avance` → `float`; `total_ventas` → `int`. Si están vacíos → `null`, **nunca 0**.
+- `fecha_pub` → `'Y-m-d H:i:s'`, conservando los segundos o añadiendo `:00`.
+- `contrato` y los identificadores se mantienen como texto.
+
+**Errores de base de datos** (captura de `PDOException` en las escrituras, mensaje genérico y detalle en `error_log()`): 1062 (id duplicado), 1366 y 3988 (caracteres que no existen en `latin1`).
+
+- **Pruebas (2026-12-03):** 59/59 PASS con un script temporal, ya eliminado, y los títulos temporales `ZT9001`–`ZT9004`, eliminados:
+  - Los 40 casos del enunciado.
+  - Comprobaciones adicionales: duplicado en minúsculas y de un original, `-0.0`, 11 formatos de precio inválidos y `1e400`, `.5`, `007` → 7, el máximo de INT, 12 fechas inválidas, año bisiesto, los límites del rango DATETIME, una fecha futura, 7 contratos inválidos, numéricos ausentes → NULL, UTF-8 inválido, caracteres cp1252 (`–`, `Ñ`) e inyección SQL en el id.
+  - El checksum de las 11 tablas es idéntico (7 tiendas, 18 títulos, 3 publicadores, 313 registros) y `MC3026` sigue existiendo.
+
+### 4.11 Listado de títulos (`views/titulos/index.php`, tarea 3.4)
+
+- **URL local:** `http://127.0.0.1:8000/views/titulos/index.php`, con `php -S 127.0.0.1:8000` desde la raíz.
+- **Flujo:** `Database` → `Titulo` y `Publicador`, que comparten el mismo PDO → `TituloController::index()`. La vista no ejecuta SQL. Si la conexión o la consulta fallan, responde **HTTP 500** con una alerta genérica, sin tabla vacía, y el detalle va a `error_log()`.
+- **Interfaz:** mismo estilo y la misma Bootstrap 5.3.3 (CDN con SRI) que tiendas. Tiene el total de títulos, una tabla `table-responsive table-striped table-hover` con 10 columnas de datos más Acciones, y los mensajes de vacío y de error.
+- **Formato de los datos**, con las funciones de la propia vista. Todo se escapa con `htmlspecialchars(…, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')`:
+
+| Campo | Presentación |
+|---|---|
+| Publicador | `nombre_pub` del `LEFT JOIN`. Si es `NULL`: "Publicador no disponible (`id_pub`)" |
+| Precio | `NULL` → "Sin precio"; si tiene valor, `number_format(…, 2)`: `0` → `0.00`, `2.99` → `2.99`. Sin símbolo de moneda |
+| Avance | `NULL` → "—"; si tiene valor, 2 decimales (por ejemplo, `5,000.00`) |
+| Total de ventas | `NULL` → "—"; si tiene valor, el entero tal cual |
+| Notas | Texto escapado. Si están vacías, "—" |
+| Fecha de publicación | `d/m/Y H:i:s`. Si el formato recuperado no es `Y-m-d H:i:s` válido, se muestra el valor original sin reinterpretarlo |
+| Contrato | `'1'` → Sí, `'0'` → No. Cualquier otro valor se muestra tal cual, sin convertirlo en No |
+
+- **Botones pendientes:** Nuevo título (`crear.php`, habilitado en la 3.5), Editar (`editar.php?id=…`, habilitado en la 3.6) y Eliminar (`eliminar.php?id=…`) estuvieron deshabilitados hasta las tareas 3.5–3.7; desde la 3.7 los tres están habilitados y el aviso de pendientes se eliminó. El id va codificado con `rawurlencode()`.
+- **Clave de sesión:** `titulo_success_message`. El listado la lee y la borra tras mostrarla. Las tareas 3.5, 3.6 y 3.7 deben guardar ahí su mensaje de éxito. Es distinta de `success_message`, la de tiendas, para no mezclar los mensajes de los dos módulos.
+- **Pruebas (2026-12-03):** 27/27 PASS con el HTML servido por `php -S` y analizado con DOM, más la revisión en **Chrome 158 headless** (1366×768 y 390×844):
+  - 18 filas en el mismo orden alfabético que `getAll()`, con el publicador correcto en cada fila.
+  - `MC3026` y `PC9999` muestran "Sin precio" y "—", sin ceros.
+  - Un 0 real (avance de `MC2222`) se muestra como `0.00`.
+  - Las 18 fechas tienen el formato correcto, y hay 16 Sí y 2 No.
+  - `Executive&#039;s` y `Binnet &amp; Hardley` están escapados, y los botones están deshabilitados.
+  - El error de conexión con `php -n` devuelve 500 genérico.
+  - El formateo aislado funciona: precio 0, fecha imposible y contrato desconocido.
+  - El checksum de las 11 tablas es idéntico.
+  - En Chrome se aplica Bootstrap, la página no desborda y no hay errores de consola.
+  - **Observación:** con 11 columnas, la tabla también se desplaza horizontalmente en 1366 px: Contrato y Acciones quedan a la derecha, dentro de `table-responsive`. Se revisará en la 3.8 y en la fase 4.
+
+### 4.12 Registro de títulos (`views/titulos/crear.php`, tarea 3.5)
+
+- **URL local:** `http://127.0.0.1:8000/views/titulos/crear.php`. El botón "Nuevo título" del listado ya está habilitado; Editar y Eliminar siguen deshabilitados.
+- **Flujo:** `Database` → `Titulo` y `Publicador`, que comparten el mismo PDO → `TituloController`.
+  - GET muestra el formulario vacío, sin fecha automática.
+  - POST valida el CSRF y llama a `create()`. Si tiene éxito, guarda el mensaje en `$_SESSION['titulo_success_message']` (la misma clave de la 3.4) y redirige con **303** a `index.php`.
+  - Con errores, muestra el mensaje general y `errors[campo]` junto a cada campo (`is-invalid`). La vista no duplica validaciones.
+- **Selector dinámico de publicadores:** se carga con `getPublicadores()` desde MySQL, ordenado por nombre. Cada opción usa `value` = `id_pub`, como texto y con sus ceros iniciales (`0736`), y muestra `nombre_pub`; ambos se escapan. La primera opción es "Seleccione un publicador".
+  - Si la consulta falla: **HTTP 500** con un mensaje genérico, sin formulario ni selector vacío.
+  - Si no hay publicadores: un aviso, el botón Guardar deshabilitado y el POST rechazado en el servidor.
+- **Campos numéricos:** `precio` y `avance` usan `inputmode="decimal"` y `total_ventas` usa `inputmode="numeric"`. Todos se envían como texto; la vista no convierte vacíos en 0, y el controlador los convierte (vacío → NULL). Hay una indicación de usar punto decimal.
+- **Fecha y contrato:** `datetime-local` con `step="1"`, que conserva los segundos.
+  - Si la fecha enviada no se puede representar en el input (por ejemplo, `2026-02-30T10:00`), el campo queda vacío y se muestra su error, sin corregirla.
+  - Contrato: selector con una opción vacía, `0` No y `1` Sí. `'0'` se conserva seleccionado.
+- **Valores conservados ante errores:** solo los que llegaron como texto; los arrays no se convierten en texto.
+- **CSRF:** reutiliza `includes/csrf.php`. Un token ausente, incorrecto, de tipo array, vacío o de otra sesión → HTTP 400, sin escribir. GET no registra nada.
+- **Pruebas (2026-12-03):** 46/46 PASS por HTTP con sesiones independientes y los títulos temporales `ZT9501`–`ZT9505`, eliminados en `finally`. Cubren:
+  - los 28 casos del enunciado;
+  - arrays, fecha en formato SQL, GET con datos, POST con error de conexión (500), y que el mensaje de títulos no aparece en tiendas.
+
+  Revisión en **Chrome 158 headless** a 1366×768 y 390×844:
+  - formulario en dos columnas en escritorio y en una en móvil, sin desbordamiento;
+  - un envío con errores muestra los mensajes por campo y conserva el publicador y el contrato `0`;
+  - sin errores de consola.
+
+  El checksum de las 11 tablas es idéntico. No se probó el caso "sin publicadores" porque requeriría modificar datos.
+
+### 4.13 Edición de títulos (`views/titulos/editar.php`, tarea 3.6)
+
+- **URL de ejemplo:** `http://127.0.0.1:8000/views/titulos/editar.php?id=BU1032`. El botón Editar del listado ya está habilitado y lleva el id codificado con `rawurlencode()`; Eliminar sigue deshabilitado.
+- **Identificador de la URL:** mismo criterio que en tiendas, con un máximo de 6: string no vacío, con UTF-8 válido y `/^.{1,6}$/us`.
+  - Respuestas: inválido → **400**, inexistente → **404**, error de conexión o consulta → **500**. Las tres muestran un mensaje y un enlace al listado, sin formulario.
+- **Clave primaria protegida:** el id se muestra en un input `readonly` **sin `name`**. El servidor usa siempre el id de la URL, y un `id_titulo` enviado en el POST se ignora (lo descarta `normalize()`).
+- **Flujo:**
+  - GET precarga el título con `getById()` y los publicadores con `getPublicadores()`, y no escribe nada.
+  - POST valida el CSRF y llama a `edit($id, $data)`. Si tiene éxito, guarda el mensaje en `titulo_success_message` y redirige con **303**.
+  - Con errores, conserva los valores introducidos, el id original, el publicador y el contrato `0`.
+- **Selector de publicadores:** dinámico, con el publicador actual seleccionado (comparado como texto, `0736`).
+  - Si el `id_pub` guardado no existe: una advertencia y ninguna opción seleccionada, para obligar a elegir uno válido.
+  - Si no hay publicadores: Guardar deshabilitado y el POST rechazado.
+- **NULL y cero:** `NULL` → `''` y `0` → `0`, sin usar `empty()`.
+  - Los DOUBLE se convierten con `decimalValue()`: la representación más corta que conserva el valor exacto (`json_encode`, `serialize_precision=-1`), con punto decimal, sin separador de miles y sin notación científica. Así, `1e20` se muestra como `100000000000000000000`.
+  - `total_ventas` → el entero como texto.
+- **Fechas:** `Y-m-d H:i:s` → `Y-m-d\TH:i:s`, conservando los segundos. Una fecha enviada que no se puede representar deja el input vacío, con su error, sin inventar otra.
+- **Pruebas (2026-12-03):** 51/51 PASS por HTTP.
+  - Los 34 casos del enunciado. Los originales solo se leyeron (GET de los 18, incluso con parámetros extra, y el checksum no cambió).
+  - Temporales `ZT9601`–`ZT9603` y `ZT&#1`, insertados directamente y eliminados en `finally`, para probar: guardar los mismos datos sin cambios, precio NULL ↔ 0, cambio de publicador, publicador original inexistente, un id con `&#` en la URL y un DOUBLE de 17 cifras y `1e20` en el formulario.
+  - Revisión en **Chrome 158 headless**, solo GET: `BU1032` en escritorio (1366×768) y `MC3026` en móvil (390×844), con NULL vacíos y contrato No. Sin desbordamiento ni errores de consola.
+  - El checksum de las 11 tablas es idéntico (7/18/3/313).
+- **Precisión de DOUBLE:** la limitación de `float` detectada aquí se **corrigió en el cierre de la fase 3** (sección 4.16).
+
+### 4.14 Eliminación de títulos (`views/titulos/eliminar.php`, tarea 3.7)
+
+- **URL de ejemplo:** `http://127.0.0.1:8000/views/titulos/eliminar.php?id=BU1032`. El botón Eliminar del listado ya está habilitado, con el id codificado con `rawurlencode()`, y se quitó el aviso de funcionalidades pendientes.
+- **Identificador:** mismo criterio que `editar.php` (`/^.{1,6}$/us`, no vacío, sin arrays). Respuestas: inválido → **400**, inexistente → **404**, error de conexión → **500**, con un mensaje y un enlace al listado.
+- **Confirmación (GET):** muestra una advertencia irreversible y el identificador, título, tipo, publicador y precio.
+  - El nombre del publicador se busca entre los resultados de `getPublicadores()`, sin SQL en la vista. Si no existe: "Publicador no disponible (`id_pub`)".
+  - Precio `NULL` → "Sin precio", `0` → `0.00`, sin símbolo de moneda.
+  - Formulario **POST** con botón rojo "Eliminar título" y Cancelar a `index.php`. GET nunca elimina.
+- **Eliminación (POST):** valida el CSRF (`includes/csrf.php`) antes de llamar a `TituloController::delete($id)`, siempre con el id de la URL.
+  - Token ausente, incorrecto, de tipo array, vacío o de otra sesión → **400**, con la confirmación de nuevo y sin borrar.
+  - Si tiene éxito: `titulo_success_message` y redirección **303** a `index.php`.
+- **Restricciones:** el controlador rechaza la eliminación si hay registros en `detalle_venta`, `titulo_autor` o `derechos` (17 de los 18 originales). Se responde con **HTTP 200** y su mensaje, igual que en tiendas, sin borrar nada en esas tablas.
+  - Reenviar el POST de un título ya eliminado da 404.
+- **Pruebas (2026-12-03):** 30/30 PASS por HTTP.
+  - Los 23 casos del enunciado.
+  - Los originales solo se consultaron por GET; con `BU1032` se hizo el POST que el controlador rechaza por referencias.
+  - Temporales `ZT9701`, `ZT9702` y `ZT&#1`, insertados directamente y eliminados por la página o en `finally`: precio 0, caracteres especiales, publicador inexistente, precio NULL y un id con `&#` en la URL.
+  - Revisión en **Chrome 158 headless**, solo GET: `BU1032` en escritorio (1366×768) y `MC3026` en móvil (390×844). Botón rojo, sin desbordamiento ni errores de consola.
+  - El checksum de las 11 tablas es idéntico.
+- **Verificación previa:** antes de la 3.7 había 7/18/3 y 313 registros, y ningún temporal de la 3.6. No hay valores absolutos de checksum guardados de fases anteriores: cada tarea comparó el antes y el después de su ejecución.
+  - Valores de referencia al cerrar la 3.7 (`CHECKSUM TABLE`): autores 3100231335, biografias 3507524636, derechos 36951869, descuento 1012464046, detalle_venta 3912099159, fotografias 0, publicadores 2550355961, tiendas 3746898137, titulo_autor 3307277953, titulos 3546027783, ventas 3675753626.
+
+### 4.15 Validación integral del CRUD de títulos (tarea 3.8)
+
+- **Verificación previa:**
+  - `php -l` sin errores en los 9 archivos: `Database`, los 2 modelos, el controlador, `csrf.php` y las 4 vistas.
+  - Checksums de las 11 tablas **idénticos** a los anotados en la 4.14, al empezar y al terminar.
+  - 7 tiendas, 18 títulos, 3 publicadores, 313 registros y ningún temporal.
+- **Recorrido integral en Chrome 158 headless (CDP, sin dependencias nuevas): 48/48 comprobaciones funcionales PASS.**
+  - Cómo se interactuó:
+    - Clics con eventos de ratón reales (`Input.dispatchMouseEvent`) sobre el centro de cada botón o enlace.
+    - Texto escrito con `Input.insertText`, que respeta `maxlength`.
+    - Los `<select>` y el `datetime-local` se asignaron por DOM con evento `change`, porque en headless sus selectores nativos no se pueden abrir con el ratón.
+  - Recorrido completo (pasos 1–21) con el temporal `ZT9801`, verificado contra MySQL en cada paso:
+    1. Listado con 18 títulos.
+    2. Nuevo título y selector con los 3 publicadores de MySQL.
+    3. Registro con publicador `0736`, precio `0`, avance y ventas vacíos, y fecha con segundos.
+    4. Listado con 19 títulos y el mensaje de éxito, que no se repite al recargar.
+    5. Edición con los datos precargados y el id de solo lectura sin `name`.
+    6. Guardar sin cambios: la fila queda idéntica, también los numéricos y la fecha.
+    7. Cambio de título, precio (24.95) y publicador (`1389`), con los cambios visibles en el listado.
+    8. Eliminar → Cancelar (el título sigue) → Eliminar → confirmar → mensaje y 18 títulos.
+- **Validaciones desde la interfaz:**
+  - `required` HTML5 en los 5 campos obligatorios, y el servidor también los exige (con la validación del navegador desactivada).
+  - El navegador limita id y título a 6 y 60 caracteres, y el servidor rechaza 7 y 61.
+  - Se rechazan: id duplicado (`BU1032`), precio negativo (al crear y al editar), avance `abc` y ventas `1.5`.
+  - Precio 0 → `0.00`, frente a NULL → "Sin precio".
+  - Contrato No y Sí. Los valores se conservan ante errores.
+  - `BU1032` no se puede eliminar por referencias. Los botones Cancelar de crear, editar y eliminar funcionan.
+- **Revisión visual** a 1366×768 y 390×844 en las 4 páginas:
+  - Bootstrap aplicado y texto de 16 px.
+  - Formularios en dos columnas en escritorio y en una en móvil.
+  - Mensajes de validación, éxito y error visibles, y botones de al menos 30 px de alto.
+  - **Sin desbordamiento de página**. La tabla de 11 columnas se desplaza dentro de `table-responsive` en las dos resoluciones, lo que se considera aceptable; el diseño definitivo llegará en la fase 4.
+  - Sin excepciones de JavaScript. La única entrada de la consola fue el 400 provocado a propósito por la prueba CSRF de tiendas, no un error de la aplicación. El favicon está excluido.
+- **Regresión de tiendas:**
+  - El listado muestra 7 tiendas, y crear, editar (`7066`, readonly) y la confirmación de eliminar cargan (sin confirmar).
+  - Es el mismo token CSRF de sesión en los dos módulos. Un token incorrecto en `tiendas/crear.php` → 400, sin escritura.
+  - El mensaje pendiente de títulos (temporal `ZT9802`, registrado sin seguir la redirección y eliminado después desde la interfaz) no aparece en tiendas y sí en títulos.
+- **Evidencias:** `docs/evidencias/fase-3/`, 12 PNG de 01 a 12.
+  - Capturas: listado, crear, selector, creación exitosa, editar, edición exitosa, confirmar eliminación, eliminación exitosa, eliminación rechazada, validación de precio, listado móvil y formulario móvil.
+  - En `03` el selector se muestra desplegado poniendo `size=4` solo para la captura, porque el desplegable nativo no se dibuja en headless.
+  - En `04` y `06` se ven el mensaje y el total; la fila del temporal queda más abajo por el orden alfabético y se verificó en el DOM.
+- **Problemas:**
+  - No se encontraron defectos funcionales en la aplicación y no se modificó ningún archivo de la aplicación.
+  - Hubo un bloqueo en el script de prueba: `scroll-behavior: smooth` de Bootstrap hacía que el clic se calculara antes de terminar el desplazamiento. Se corrigió en el script (`behavior: 'instant'`) y se repitió el recorrido completo; el bloqueo no dejó registros temporales.
+  - La limitación de precisión de `float` en el modelo se corrigió después, en el cierre de la fase 3 (sección 4.16).
+- **Datos:**
+  - Checksums finales iguales a los de la 3.7, con 7/18/3 y 313 registros.
+  - `ZT9801` y `ZT9802` se eliminaron desde la interfaz, y la limpieza final confirmó que no quedaba ninguno.
+  - `MC3026` y `PC9999` conservan precio, avance y ventas en NULL.
+- **Git:** `git diff --check` sin problemas. `.env` y `config/database.local.php` siguen ignorados y sin versionar. Ningún secreto de `.env` ni dato personal en los 19 archivos modificados o nuevos.
+
+### 4.16 Cierre de la fase 3: precisión de DOUBLE en `Titulo`
+
+- **Causa exacta:** `Titulo::toParams()` pasaba `precio` y `avance` como `float`. Con prepares nativos, PDO convierte un `float` a texto con el ajuste `precision` de PHP (14 cifras significativas) antes de enviarlo a MySQL.
+  - **No es una limitación de DOUBLE:** MySQL guarda `0.30000000000000004` exacto si lo recibe como texto completo, o si lo calcula con `0.1e0 + 0.2e0`.
+  - **Tampoco del formulario ni del controlador:** `(float) '0.30000000000000004'` es exacto en PHP, y `editar.php` muestra el valor sin pérdida con `decimalValue()`.
+- **Ejemplo reproducible** (temporal `ZT9901`, eliminado):
+  - Antes:
+    - `create()` con precio `0.30000000000000004` y avance `123456.78901234567` guardaba `0.3` y `123456.78901235`.
+    - Guardar sin cambios un valor de 17 cifras lo alteraba.
+    - `0.12345678901234567890123` se guardaba como `0.12345678901235`, en lugar del double más cercano, `0.12345678901234568`.
+  - Después: los tres casos se guardan exactos o con el double más cercano.
+- **Corrección mínima:** nuevo método privado `Titulo::doubleParam(?float): ?string`, que devuelve `sprintf('%.17g', $valor)` o `null`, y se usa para `:precio` y `:avance` en `toParams()`.
+  - 17 cifras significativas bastan para que cualquier DOUBLE llegue idéntico a MySQL. Se verificaron 15 valores con `CAST`, incluidos `1e20`, `1.7976931348623157e308` y `5e-324`.
+  - No depende de `precision` ni de `serialize_precision` del `php.ini` del hosting.
+  - `NULL` sigue siendo `NULL`. Sin cambios en el esquema (DOUBLE se mantiene), en el controlador ni en las vistas.
+- **Límite propio de DOUBLE (documentado, sin corrección posible):** valores con más de 17 cifras significativas se guardan como el double más cercano, por ejemplo `0.12345678901234567890123` → `0.12345678901234568`. Los datos originales (máximo 4 cifras) no se ven afectados.
+- **Pruebas (2026-12-03): 21/21 PASS.**
+  - Controlador: valores habituales, 9 decimales en edición (`2.99`, `21.6`, `0.30000000000000004`, `123456.78901234567`, `1500.75`, `0.00001`, `1e20`, `.5`, `12.`) guardados exactamente como `(float)` del texto, 0 → 0.0, vacío y ausente → NULL, validaciones y `delete()` intactos.
+  - Formularios HTTP: crear con 17 cifras (exacto), listado (`0.30`, `123,456.79`), editar con los valores exactos, **guardar sin cambios → fila idéntica**, nuevos decimales, 0 y NULL, eliminar el temporal, y `BU1032` sigue protegido.
+  - Los 18 originales, solo por GET, muestran precio y avance que equivalen exactamente al valor guardado.
+  - Checksums iniciales y finales iguales a la 4.14, con 7/18/3 y 313 registros. `MC3026` y `PC9999` conservan sus NULL.
+  - Temporales `ZT9901`–`ZT9904` eliminados.
+
 ## 5. Reglas generales del proyecto
 
 1. Usar POO con **propiedades privadas**.
@@ -348,14 +604,16 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 
 ### Fase 3 — CRUD de títulos
 
-- [ ] 3.1 Implementar el modelo `Publicador`.
-- [ ] 3.2 Implementar el modelo `Titulo`.
-- [ ] 3.3 Implementar `TituloController`.
-- [ ] 3.4 Implementar el listado.
-- [ ] 3.5 Implementar la creación con selector de editoriales.
-- [ ] 3.6 Implementar la edición.
-- [ ] 3.7 Implementar la eliminación.
-- [ ] 3.8 Probar el CRUD completo.
+- [x] 3.1 Implementar el modelo `Publicador`.
+- [x] 3.2 Implementar el modelo `Titulo`.
+- [x] 3.3 Implementar `TituloController`.
+- [x] 3.4 Implementar el listado.
+- [x] 3.5 Implementar la creación con selector de editoriales.
+- [x] 3.6 Implementar la edición.
+- [x] 3.7 Implementar la eliminación.
+- [x] 3.8 Probar el CRUD completo.
+
+**Fase 3 completada (2026-12-03):** CRUD de títulos implementado y validado en navegador (sección 4.15). Pendiente de commit.
 
 ### Fase 4 — Dashboard
 
