@@ -223,6 +223,28 @@ $tiendas = $tienda->getAll();
   - Las tiendas originales y el checksum de las 11 tablas son idénticos, y siguen los 313 registros.
   - La revisión visual en un navegador sigue pendiente.
 
+### 4.7 Validación integral del CRUD de tiendas (tarea 2.7)
+
+- **Método:** **Chrome 158 headless** controlado por el protocolo DevTools desde un script de Node 26, que usa el `WebSocket` nativo, sin instalar nada. Se usó un perfil temporal y la aplicación servida con `php -S 127.0.0.1:8000`. Los clics son eventos de ratón reales y el texto se teclea con `Input.insertText`.
+- **Recorrido integral:** 17/17 pasos correctos con la tienda temporal `T501`: listado (7) → Nueva tienda → registro → 8 tiendas y mensaje → recarga sin duplicar → Editar → cambio de nombre y dirección → listado actualizado → Eliminar → Cancelar (sigue) → Eliminar → confirmar → mensaje → 7 tiendas.
+- **Validaciones desde la interfaz:**
+  - **Del navegador:** con el formulario vacío no se envía (`required` en id y nombre), y `maxlength` corta lo que se teclea: `ABCD` queda `AB` y `T5011` queda `T501`.
+  - **Del servidor:** se rechazan el nombre solo con espacios (al crear y al editar), el id duplicado `7066` y 8 campos demasiado largos (forzados por JS, como haría una petición manipulada). Los valores se conservan.
+  - **Edición:** el id es `readonly` y sin `name`, y no se puede escribir en él.
+  - **Eliminación:** se pide confirmación antes de eliminar, y `7066` se rechaza por tener registros asociados.
+  - Los tres botones Cancelar y "Volver al listado" funcionan.
+- **Revisión visual:**
+  - **Escritorio 1366×768:** Bootstrap aplicado, texto de 16 px y sin desbordamiento en las 4 páginas.
+  - **Móvil 390×844** (emulación móvil): la página no desborda y la tabla se desplaza dentro de `.table-responsive` (332 px visibles de 797). Los formularios pasan a una columna a ancho completo y los botones quedan dentro de la pantalla.
+  - Revisé las capturas una por una.
+  - Observación para la fase 4: en móvil, Editar y Eliminar quedan a la derecha de la tabla y hay que desplazarse para verlos.
+- **Evidencias internas** en `docs/evidencias/fase-2/`:
+  - `01-listado`, `02-crear`, `03-creacion-exitosa`, `04-editar` (formulario tras un error de nombre vacío, ya corregido antes de guardar), `05-edicion-exitosa`, `06-confirmar-eliminacion`, `07-eliminacion-exitosa`, `08-eliminacion-rechazada` y `09-vista-movil`.
+  - Extras: `10-validacion-crear` y `11-crear-movil`.
+- **Problemas:** ningún defecto funcional, así que no se modificó código. La única entrada en la consola fue un 404 de `/favicon.ico`, que el navegador pide automáticamente; el proyecto todavía no tiene favicon.
+- **Datos:** el checksum de las 11 tablas coincide antes y después. Hay 7 tiendas, 18 títulos, 3 publicadores y 313 registros, y no queda ningún registro temporal.
+- **Git:** `git diff --check` sin avisos, `.env` y `config/database.local.php` siguen ignorados y ningún archivo pendiente contiene contraseñas.
+
 ## 5. Reglas generales del proyecto
 
 1. Usar POO con **propiedades privadas**.
@@ -320,7 +342,9 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 - [x] 2.4 Implementar la creación.
 - [x] 2.5 Implementar la edición.
 - [x] 2.6 Implementar la eliminación.
-- [ ] 2.7 Probar el CRUD completo.
+- [x] 2.7 Probar el CRUD completo.
+
+**Fase 2 completada (2026-12-03):** CRUD de tiendas implementado y validado en navegador (sección 4.7). Pendiente de commit.
 
 ### Fase 3 — CRUD de títulos
 
