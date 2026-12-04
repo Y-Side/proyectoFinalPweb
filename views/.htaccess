@@ -1,0 +1,2 @@
+# BookManager: carpeta pública. Las ocho vistas CRUD son puntos de entrada y no deben restringirse.
+# La protección general (archivos ocultos, respaldos, listado de directorios) está en el .htaccess raíz.

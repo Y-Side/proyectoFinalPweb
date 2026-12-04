@@ -1,0 +1,2 @@
+# BookManager: carpeta interna. Solo se usa mediante require_once, nunca por HTTP (Apache 2.4).
+Require all denied

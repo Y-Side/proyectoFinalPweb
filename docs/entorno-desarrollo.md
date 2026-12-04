@@ -182,7 +182,7 @@ Procedimiento seguido en este equipo (BM-F1-01-A):
 - Para crear un entorno nuevo:
   1. Copie `.env.example` como `.env` y reemplace los placeholders **antes** del primer `docker compose up`.
   2. Copie `config/database.example.php` como `config/database.local.php` y ponga en `password` el mismo valor que `MYSQL_PASSWORD`.
-- En producción (InfinityFree), `database.local.php` se crea **directamente en el servidor** con el host, el usuario, la contraseña y la base que asigne el hosting. El puerto será el que indique el panel (normalmente 3306).
+- En producción (Alwaysdata) **no** se usa `database.local.php`: la configuración está en un archivo privado fuera de `www/` (`/home/yeilenramos/private/bookmanager/database.php`), indicado por la directiva `bookmanager.config_file` del `php.ini` del sitio (ver la sección 18 y `docs/despliegue-alwaysdata.md`). Hasta la fase 4 se preveía crear `database.local.php` en el servidor de InfinityFree.
 - MySQL solo lee las variables `MYSQL_*` al inicializar un volumen vacío. Si cambia las contraseñas en `.env` con el volumen ya creado, el cambio no surte efecto: hay que cambiarlas también dentro de MySQL con `ALTER USER`.
 - No ejecute comandos que impriman las variables resueltas, como `docker compose config` sin `--quiet`, `docker inspect` sobre `Config.Env` o `env` dentro del contenedor.
 
@@ -194,10 +194,14 @@ Procedimiento seguido en este equipo (BM-F1-01-A):
 | `.htaccess` (raíz) | `<FilesMatch "^\.">` | Deniega los archivos ocultos: `.env`, `.env.example`, `.gitignore`, `.htaccess` |
 | `.htaccess` (raíz) | `<FilesMatch>` para `compose.yaml`, `docker-compose.yml`, `Dockerfile` y `.dockerignore` | Deniega los archivos de Docker |
 | `.htaccess` (raíz) | `RedirectMatch 404 /\.git(/\|$)` | Responde 404 para `.git/` y su contenido |
+| `.htaccess` (raíz) | `Options -Indexes` | Sin listado de directorios (requiere `AllowOverride Options`; ver `docs/despliegue-alwaysdata.md`, sección 13) |
+| `.htaccess` (raíz) | `<FilesMatch>` por extensión y nombre | Deniega `.sql`, `.md`, respaldos (`.bak`, `.old`, `.orig`, `.save`, `.swp`, `~`), logs, scripts, `.ini`, YAML, comprimidos y `database.local.php`/`database.example.php` |
+| `models/`, `controllers/`, `includes/`, `database/`, `docs/` | `Require all denied` | Deniega el acceso HTTP a las carpetas internas (tarea 5.1) |
+| `views/.htaccess` | Solo un comentario | Las ocho vistas CRUD son puntos de entrada públicos |
 
 - El `.htaccess` raíz **no tiene reglas de enrutamiento** y no afecta a `assets/`, `views/` ni `index.php`.
-- **Limitación:** `.htaccess` **solo lo interpreta Apache**. El servidor integrado de PHP (`php -S`) lo ignora, así que en local con `php -S` estas rutas **sí** son accesibles. Su efectividad se comprobará en Apache/InfinityFree durante el despliegue (fase 5). Por ejemplo, `/config/database.local.php`, `/.env` y `/.git/HEAD` deben responder 403 o 404.
-- Los `.htaccess` vacíos de `models/`, `controllers/`, `includes/` y `views/` se configurarán cuando se implementen esas capas.
+- **Limitación:** `.htaccess` **solo lo interpreta Apache**. El servidor integrado de PHP (`php -S`) lo ignora, así que en local con `php -S` estas rutas **sí** son accesibles. Su efectividad se comprobará en Apache/Alwaysdata durante el despliegue (tarea 5.5). Por ejemplo, `/config/database.local.php`, `/.env` y `/.git/HEAD` deben responder 403 o 404.
+- Los `.htaccess` de `models/`, `controllers/` e `includes/`, vacíos hasta la fase 4, tienen desde la tarea 5.1 `Require all denied`. `.user.ini` (raíz) fija los ajustes de errores y de sesión de la aplicación en PHP FastCGI; `php -S` tampoco lo lee.
 
 ## 14. Resultado de la prueba preliminar de conexión
 
@@ -256,7 +260,7 @@ El archivo de respaldo no debe versionarse si contiene datos sensibles.
 | Repositorio Git | Resuelto (rama `feature/project-setup`, sin commits) | — |
 | `.gitignore` definitivo | Resuelto en la tarea 1.3 | — |
 | Composer (BM-F1-02) | **Descartado.** La arquitectura simplificada no usa Composer (`docs/Plan.md`) | — |
-| Verificación de `.htaccess` | Pendiente: requiere Apache | Fase 5 (InfinityFree) |
+| Verificación de `.htaccess` | Pendiente: requiere Apache | Tarea 5.5 (Alwaysdata) |
 
 ## 17. Composer y autoloading PSR-4
 
@@ -393,12 +397,12 @@ composer install --no-dev --optimize-autoloader
 
 ### 18.1 Responsabilidad
 
-`config/Database.php` administra la conexión PDO de la aplicación. Es la única clase que lee `config/database.local.php`.
+`config/Database.php` administra la conexión PDO de la aplicación. Es la única clase que lee la configuración de la base de datos (`config/database.local.php` en desarrollo o el archivo privado de producción).
 
 | Elemento | Detalle |
 |---|---|
 | Propiedades privadas | `host` (string), `port` (int), `dbname`, `username`, `password`, `charset` (string), `connection` (`?PDO`, inicialmente `null`) |
-| `__construct()` | Carga `__DIR__ . '/database.local.php'`. Si no existe, lanza `RuntimeException` con un mensaje que no expone credenciales |
+| `__construct()` | Carga la configuración con `loadConfig()` (tarea 5.1): el archivo de la directiva `bookmanager.config_file` de `php.ini` si está definida (producción, sin respaldo local si falla), o `__DIR__ . '/database.local.php'` (desarrollo). Valida las seis claves y sus tipos. Ante cualquier fallo lanza `RuntimeException` con un mensaje que no expone rutas ni credenciales |
 | `getConnection(): PDO` | Construye `mysql:host=…;port=…;dbname=…;charset=…` y crea el PDO con `ERRMODE_EXCEPTION`, `FETCH_ASSOC` por defecto y `EMULATE_PREPARES = false`. Si ya hay conexión en la instancia, devuelve la misma |
 | Errores | No usa `die()`, `exit()` ni `echo`. Las excepciones (`RuntimeException` y `PDOException`) se propagan a las páginas o los controladores |
 | Convenciones | `declare(strict_types=1)`, sin namespaces, sin Composer y sin Singleton |
