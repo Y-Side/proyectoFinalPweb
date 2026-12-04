@@ -427,6 +427,57 @@ $tiendas = $tienda->getAll();
 - **Verificación previa:** antes de la 3.7 había 7/18/3 y 313 registros, y ningún temporal de la 3.6. No hay valores absolutos de checksum guardados de fases anteriores: cada tarea comparó el antes y el después de su ejecución.
   - Valores de referencia al cerrar la 3.7 (`CHECKSUM TABLE`): autores 3100231335, biografias 3507524636, derechos 36951869, descuento 1012464046, detalle_venta 3912099159, fotografias 0, publicadores 2550355961, tiendas 3746898137, titulo_autor 3307277953, titulos 3546027783, ventas 3675753626.
 
+### 4.15 Validación integral del CRUD de títulos (tarea 3.8)
+
+- **Verificación previa:**
+  - `php -l` sin errores en los 9 archivos: `Database`, los 2 modelos, el controlador, `csrf.php` y las 4 vistas.
+  - Checksums de las 11 tablas **idénticos** a los anotados en la 4.14, al empezar y al terminar.
+  - 7 tiendas, 18 títulos, 3 publicadores, 313 registros y ningún temporal.
+- **Recorrido integral en Chrome 158 headless (CDP, sin dependencias nuevas): 48/48 comprobaciones funcionales PASS.**
+  - Cómo se interactuó:
+    - Clics con eventos de ratón reales (`Input.dispatchMouseEvent`) sobre el centro de cada botón o enlace.
+    - Texto escrito con `Input.insertText`, que respeta `maxlength`.
+    - Los `<select>` y el `datetime-local` se asignaron por DOM con evento `change`, porque en headless sus selectores nativos no se pueden abrir con el ratón.
+  - Recorrido completo (pasos 1–21) con el temporal `ZT9801`, verificado contra MySQL en cada paso:
+    1. Listado con 18 títulos.
+    2. Nuevo título y selector con los 3 publicadores de MySQL.
+    3. Registro con publicador `0736`, precio `0`, avance y ventas vacíos, y fecha con segundos.
+    4. Listado con 19 títulos y el mensaje de éxito, que no se repite al recargar.
+    5. Edición con los datos precargados y el id de solo lectura sin `name`.
+    6. Guardar sin cambios: la fila queda idéntica, también los numéricos y la fecha.
+    7. Cambio de título, precio (24.95) y publicador (`1389`), con los cambios visibles en el listado.
+    8. Eliminar → Cancelar (el título sigue) → Eliminar → confirmar → mensaje y 18 títulos.
+- **Validaciones desde la interfaz:**
+  - `required` HTML5 en los 5 campos obligatorios, y el servidor también los exige (con la validación del navegador desactivada).
+  - El navegador limita id y título a 6 y 60 caracteres, y el servidor rechaza 7 y 61.
+  - Se rechazan: id duplicado (`BU1032`), precio negativo (al crear y al editar), avance `abc` y ventas `1.5`.
+  - Precio 0 → `0.00`, frente a NULL → "Sin precio".
+  - Contrato No y Sí. Los valores se conservan ante errores.
+  - `BU1032` no se puede eliminar por referencias. Los botones Cancelar de crear, editar y eliminar funcionan.
+- **Revisión visual** a 1366×768 y 390×844 en las 4 páginas:
+  - Bootstrap aplicado y texto de 16 px.
+  - Formularios en dos columnas en escritorio y en una en móvil.
+  - Mensajes de validación, éxito y error visibles, y botones de al menos 30 px de alto.
+  - **Sin desbordamiento de página**. La tabla de 11 columnas se desplaza dentro de `table-responsive` en las dos resoluciones, lo que se considera aceptable; el diseño definitivo llegará en la fase 4.
+  - Sin excepciones de JavaScript. La única entrada de la consola fue el 400 provocado a propósito por la prueba CSRF de tiendas, no un error de la aplicación. El favicon está excluido.
+- **Regresión de tiendas:**
+  - El listado muestra 7 tiendas, y crear, editar (`7066`, readonly) y la confirmación de eliminar cargan (sin confirmar).
+  - Es el mismo token CSRF de sesión en los dos módulos. Un token incorrecto en `tiendas/crear.php` → 400, sin escritura.
+  - El mensaje pendiente de títulos (temporal `ZT9802`, registrado sin seguir la redirección y eliminado después desde la interfaz) no aparece en tiendas y sí en títulos.
+- **Evidencias:** `docs/evidencias/fase-3/`, 12 PNG de 01 a 12.
+  - Capturas: listado, crear, selector, creación exitosa, editar, edición exitosa, confirmar eliminación, eliminación exitosa, eliminación rechazada, validación de precio, listado móvil y formulario móvil.
+  - En `03` el selector se muestra desplegado poniendo `size=4` solo para la captura, porque el desplegable nativo no se dibuja en headless.
+  - En `04` y `06` se ven el mensaje y el total; la fila del temporal queda más abajo por el orden alfabético y se verificó en el DOM.
+- **Problemas:**
+  - No se encontraron defectos funcionales en la aplicación y no se modificó ningún archivo de la aplicación.
+  - Hubo un bloqueo en el script de prueba: `scroll-behavior: smooth` de Bootstrap hacía que el clic se calculara antes de terminar el desplazamiento. Se corrigió en el script (`behavior: 'instant'`) y se repitió el recorrido completo; el bloqueo no dejó registros temporales.
+  - Sigue pendiente de autorización la limitación de precisión de `float` en el modelo (sección 4.13).
+- **Datos:**
+  - Checksums finales iguales a los de la 3.7, con 7/18/3 y 313 registros.
+  - `ZT9801` y `ZT9802` se eliminaron desde la interfaz, y la limpieza final confirmó que no quedaba ninguno.
+  - `MC3026` y `PC9999` conservan precio, avance y ventas en NULL.
+- **Git:** `git diff --check` sin problemas. `.env` y `config/database.local.php` siguen ignorados y sin versionar. Ningún secreto de `.env` ni dato personal en los 19 archivos modificados o nuevos.
+
 ## 5. Reglas generales del proyecto
 
 1. Usar POO con **propiedades privadas**.
@@ -537,7 +588,9 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 - [x] 3.5 Implementar la creación con selector de editoriales.
 - [x] 3.6 Implementar la edición.
 - [x] 3.7 Implementar la eliminación.
-- [ ] 3.8 Probar el CRUD completo.
+- [x] 3.8 Probar el CRUD completo.
+
+**Fase 3 completada (2026-12-03):** CRUD de títulos implementado y validado en navegador (sección 4.15). Pendiente de commit.
 
 ### Fase 4 — Dashboard
 
