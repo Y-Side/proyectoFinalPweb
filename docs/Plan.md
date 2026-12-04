@@ -590,6 +590,46 @@ $tiendas = $tienda->getAll();
 - **Evidencias:** `docs/evidencias/fase-4/03-componentes-escritorio.png` y `04-menu-movil.png`.
 - **Preparación para la 4.3:** `index.php` definirá `$pageTitle = 'Inicio'`, `$activePage = 'inicio'` y `$basePath = './'`, incluirá los componentes y mostrará los totales reales de MySQL.
 
+### 4.19 Página de inicio (tarea 4.3)
+
+- **Implementación:** `index.php` es el dashboard definitivo. Contiene:
+  - el título "Dashboard" y el subtítulo "Sistema de gestión de librerías";
+  - tres tarjetas: Tiendas registradas y Títulos registrados, con enlace a su listado, y Publicadores registrados, sin enlace porque no existe un CRUD de publicadores;
+  - un texto de bienvenida;
+  - accesos rápidos: Ver tiendas, Ver títulos, Registrar tienda y Registrar título.
+- **Componentes:** sigue el contrato de la 4.2 (`$pageTitle = 'Inicio'`, `$activePage = 'inicio'`, `$basePath = './'`). Las consultas y el código HTTP se resuelven antes de `includes/header.php`. No repite el `DOCTYPE`, la barra, el menú, Bootstrap ni el favicon.
+- **Conteos dinámicos:** una sola conexión PDO (`Database`) compartida por `Tienda`, `Titulo` y `Publicador`, y los métodos existentes de los controladores:
+  - `count($tiendaController->index())`;
+  - `count($tituloController->index())`;
+  - `count($tituloController->getPublicadores())`.
+
+  No hay SQL en `index.php` ni métodos nuevos, y los valores no están escritos en el código.
+- **Accesos rápidos:** URLs relativas con `$basePath` (`./views/...`), válidas en la raíz o en un subdirectorio del dominio.
+- **Errores:** si falla la conexión o una consulta:
+  - responde HTTP 500 con un mensaje genérico `alert-danger` dentro del dashboard;
+  - las tarjetas muestran "No disponible", nunca un número ni un 0;
+  - se conservan el menú, los accesos rápidos y el pie;
+  - el detalle técnico va a `error_log()`.
+
+  Los totales se guardan como `null` hasta obtenerse, para distinguir una consulta fallida de una que devuelve cero registros.
+- **Pruebas (2026-12-03): 40/40 PASS.**
+  - **18 pruebas HTTP:**
+    - `php -l`; HTTP 200;
+    - componentes sin duplicados; Bootstrap una vez con SRI;
+    - totales 7/18/3;
+    - conteo dinámico: el título temporal `ZZ4301`, inexistente antes de la prueba, se creó con `crear.php` (18 → 19) y se eliminó con `eliminar.php` (19 → 18). La baja se ejecuta en un `finally`, con una limpieza directa del identificador temporal como respaldo, que no hizo falta;
+    - conexión fallida con `php -n` (sin `pdo_mysql`): HTTP 500, tres "No disponible", mensaje genérico, navegación conservada y sin detalles técnicos. El log registró `index.php: could not find driver`.
+  - **22 pruebas en Chrome 158 headless** (1366×768 y 390×844):
+    - componentes, CSS, `dashboard.css`, JS y favicon cargados una sola vez;
+    - Inicio activo; menú en escritorio, y menú móvil que se abre y se cierra;
+    - totales 7/18/3 en pantalla;
+    - tarjetas en fila en escritorio y apiladas en móvil, sin desbordamiento y con el pie al fondo;
+    - los cuatro accesos rápidos y el enlace de la tarjeta navegan a su vista;
+    - funcionamiento bajo `/cursos/BookManager/` sin peticiones fuera del subdirectorio;
+    - sin errores funcionales en la consola. Solo el `favicon.ico` 404 de las vistas CRUD, que se integran en la 4.4.
+- **Regresión e integridad:** los listados de tiendas y títulos funcionan. Checksums de las 11 tablas iguales a la 4.14 antes y después, con 7/18/3, 313 registros y ningún registro temporal.
+- **Evidencias:** `docs/evidencias/fase-4/05-dashboard-escritorio.png` y `06-dashboard-movil.png`.
+
 ## 5. Reglas generales del proyecto
 
 1. Usar POO con **propiedades privadas**.
@@ -708,7 +748,7 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 
 - [x] 4.1 Integrar una plantilla Bootstrap 5.
 - [x] 4.2 Implementar header, sidebar y footer.
-- [ ] 4.3 Implementar la página de inicio.
+- [x] 4.3 Implementar la página de inicio.
 - [ ] 4.4 Unificar las vistas y la navegación.
 
 ### Fase 5 — Entrega
