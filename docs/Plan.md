@@ -140,6 +140,23 @@ $tiendas = $tienda->getAll();
   - Comprobaciones adicionales: duplicado en minúsculas y de una tienda original, 40 caracteres con `ñ` aceptados, caracteres fuera de `latin1`, UTF-8 inválido, campos opcionales ausentes y validación en la edición.
   - Se usaron solo los registros de prueba `T901`–`T903`, eliminados al final. Los datos originales quedaron idénticos (7 tiendas, 313 registros).
 
+### 4.3 Listado de tiendas (`views/tiendas/index.php`)
+
+- **URL local:** `http://127.0.0.1:8000/views/tiendas/index.php`, con `php -S 127.0.0.1:8000` desde la raíz (solo escucha en localhost y no aplica `.htaccess`).
+- **Flujo:** `Database` → `Tienda` → `TiendaController::index()`. La vista no ejecuta SQL.
+- **Errores:** si falla la conexión o la consulta, se captura la excepción, el detalle va a `error_log()` y se muestra una alerta comprensible, sin tabla vacía y sin datos internos.
+- **Contenido:** título, total de tiendas y una tabla Bootstrap 5.3.3 (CDN con SRI) con `table-responsive`, `table-striped` y `table-hover`. Tiene las 8 columnas más Acciones.
+- **Escape:** todos los valores pasan por `htmlspecialchars(…, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')`. En las URLs futuras, el id pasa por `rawurlencode()` y luego por el escape.
+- **Botones pendientes:** Nueva tienda (`crear.php`), Editar (`editar.php?id=…`) y Eliminar (`eliminar.php?id=…`) se muestran **deshabilitados** con un aviso, hasta las tareas 2.4–2.6. `eliminar.php` será una página de confirmación: nunca se eliminará por GET.
+- **Pruebas (2026-12-03):** 22/22 PASS, con el HTML servido por `php -S` analizado con DOM:
+  - 7 filas iguales celda por celda a `getAll()`, ordenadas por nombre.
+  - `01776` conservado.
+  - `Barnum&#039;s` y `News &amp; Brews` escapados correctamente.
+  - Enlaces con el id codificado.
+  - El error de conexión, simulado con `php -n` (sin `pdo_mysql`), muestra la alerta sin filtrar información.
+  - El checksum de las 11 tablas es igual antes y después.
+  - No se revisó visualmente en un navegador.
+
 ## 5. Reglas generales del proyecto
 
 1. Usar POO con **propiedades privadas**.
@@ -233,7 +250,7 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 
 - [x] 2.1 Implementar el modelo `Tienda`.
 - [x] 2.2 Implementar `TiendaController`.
-- [ ] 2.3 Implementar el listado.
+- [x] 2.3 Implementar el listado.
 - [ ] 2.4 Implementar la creación.
 - [ ] 2.5 Implementar la edición.
 - [ ] 2.6 Implementar la eliminación.
