@@ -101,9 +101,7 @@ $total = count($titulos);
     <div class="card shadow-sm">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
             <h1 class="h4 mb-0">Gestión de títulos</h1>
-            <!-- crear.php se implementará en la tarea 3.5 -->
-            <a href="crear.php" class="btn btn-primary disabled" role="button" aria-disabled="true" tabindex="-1"
-               title="Disponible próximamente">Nuevo título</a>
+            <a href="crear.php" class="btn btn-primary">Nuevo título</a>
         </div>
         <div class="card-body">
             <?php if (is_string($success)): ?>
@@ -117,7 +115,7 @@ $total = count($titulos);
             <?php else: ?>
                 <p class="text-muted">Total de títulos: <strong><?= $total ?></strong></p>
                 <div class="alert alert-secondary py-2 small" role="note">
-                    Las opciones Nuevo título, Editar y Eliminar estarán disponibles próximamente.
+                    Las opciones Editar y Eliminar estarán disponibles próximamente.
                 </div>
 
                 <div class="table-responsive">

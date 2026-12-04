@@ -340,7 +340,7 @@ $tiendas = $tienda->getAll();
 | Fecha de publicación | `d/m/Y H:i:s`. Si el formato recuperado no es `Y-m-d H:i:s` válido, se muestra el valor original sin reinterpretarlo |
 | Contrato | `'1'` → Sí, `'0'` → No. Cualquier otro valor se muestra tal cual, sin convertirlo en No |
 
-- **Botones pendientes:** Nuevo título (`crear.php`), Editar (`editar.php?id=…`) y Eliminar (`eliminar.php?id=…`) están **deshabilitados** con un aviso hasta las tareas 3.5–3.7. El id va codificado con `rawurlencode()`.
+- **Botones pendientes:** Nuevo título (`crear.php`, habilitado en la 3.5), Editar (`editar.php?id=…`) y Eliminar (`eliminar.php?id=…`) están **deshabilitados** con un aviso hasta las tareas 3.5–3.7. El id va codificado con `rawurlencode()`.
 - **Clave de sesión:** `titulo_success_message`. El listado la lee y la borra tras mostrarla. Las tareas 3.5, 3.6 y 3.7 deben guardar ahí su mensaje de éxito. Es distinta de `success_message`, la de tiendas, para no mezclar los mensajes de los dos módulos.
 - **Pruebas (2026-12-03):** 27/27 PASS con el HTML servido por `php -S` y analizado con DOM, más la revisión en **Chrome 158 headless** (1366×768 y 390×844):
   - 18 filas en el mismo orden alfabético que `getAll()`, con el publicador correcto en cada fila.
@@ -353,6 +353,33 @@ $tiendas = $tienda->getAll();
   - El checksum de las 11 tablas es idéntico.
   - En Chrome se aplica Bootstrap, la página no desborda y no hay errores de consola.
   - **Observación:** con 11 columnas, la tabla también se desplaza horizontalmente en 1366 px: Contrato y Acciones quedan a la derecha, dentro de `table-responsive`. Se revisará en la 3.8 y en la fase 4.
+
+### 4.12 Registro de títulos (`views/titulos/crear.php`, tarea 3.5)
+
+- **URL local:** `http://127.0.0.1:8000/views/titulos/crear.php`. El botón "Nuevo título" del listado ya está habilitado; Editar y Eliminar siguen deshabilitados.
+- **Flujo:** `Database` → `Titulo` y `Publicador`, que comparten el mismo PDO → `TituloController`.
+  - GET muestra el formulario vacío, sin fecha automática.
+  - POST valida el CSRF y llama a `create()`. Si tiene éxito, guarda el mensaje en `$_SESSION['titulo_success_message']` (la misma clave de la 3.4) y redirige con **303** a `index.php`.
+  - Con errores, muestra el mensaje general y `errors[campo]` junto a cada campo (`is-invalid`). La vista no duplica validaciones.
+- **Selector dinámico de publicadores:** se carga con `getPublicadores()` desde MySQL, ordenado por nombre. Cada opción usa `value` = `id_pub`, como texto y con sus ceros iniciales (`0736`), y muestra `nombre_pub`; ambos se escapan. La primera opción es "Seleccione un publicador".
+  - Si la consulta falla: **HTTP 500** con un mensaje genérico, sin formulario ni selector vacío.
+  - Si no hay publicadores: un aviso, el botón Guardar deshabilitado y el POST rechazado en el servidor.
+- **Campos numéricos:** `precio` y `avance` usan `inputmode="decimal"` y `total_ventas` usa `inputmode="numeric"`. Todos se envían como texto; la vista no convierte vacíos en 0, y el controlador los convierte (vacío → NULL). Hay una indicación de usar punto decimal.
+- **Fecha y contrato:** `datetime-local` con `step="1"`, que conserva los segundos.
+  - Si la fecha enviada no se puede representar en el input (por ejemplo, `2026-02-30T10:00`), el campo queda vacío y se muestra su error, sin corregirla.
+  - Contrato: selector con una opción vacía, `0` No y `1` Sí. `'0'` se conserva seleccionado.
+- **Valores conservados ante errores:** solo los que llegaron como texto; los arrays no se convierten en texto.
+- **CSRF:** reutiliza `includes/csrf.php`. Un token ausente, incorrecto, de tipo array, vacío o de otra sesión → HTTP 400, sin escribir. GET no registra nada.
+- **Pruebas (2026-12-03):** 46/46 PASS por HTTP con sesiones independientes y los títulos temporales `ZT9501`–`ZT9505`, eliminados en `finally`. Cubren:
+  - los 28 casos del enunciado;
+  - arrays, fecha en formato SQL, GET con datos, POST con error de conexión (500), y que el mensaje de títulos no aparece en tiendas.
+
+  Revisión en **Chrome 158 headless** a 1366×768 y 390×844:
+  - formulario en dos columnas en escritorio y en una en móvil, sin desbordamiento;
+  - un envío con errores muestra los mensajes por campo y conserva el publicador y el contrato `0`;
+  - sin errores de consola.
+
+  El checksum de las 11 tablas es idéntico. No se probó el caso "sin publicadores" porque requeriría modificar datos.
 
 ## 5. Reglas generales del proyecto
 
@@ -461,7 +488,7 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 - [x] 3.2 Implementar el modelo `Titulo`.
 - [x] 3.3 Implementar `TituloController`.
 - [x] 3.4 Implementar el listado.
-- [ ] 3.5 Implementar la creación con selector de editoriales.
+- [x] 3.5 Implementar la creación con selector de editoriales.
 - [ ] 3.6 Implementar la edición.
 - [ ] 3.7 Implementar la eliminación.
 - [ ] 3.8 Probar el CRUD completo.
