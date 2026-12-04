@@ -68,10 +68,6 @@ $total = count($tiendas);
                 <div class="alert alert-info mb-0" role="alert">No hay tiendas registradas.</div>
             <?php else: ?>
                 <p class="text-muted">Total de tiendas: <strong><?= $total ?></strong></p>
-                <div class="alert alert-secondary py-2 small" role="note">
-                    La opción Eliminar estará disponible próximamente.
-                </div>
-
                 <div class="table-responsive">
                     <table class="table table-striped table-hover align-middle mb-0">
                         <thead class="table-dark">
@@ -101,10 +97,8 @@ $total = count($tiendas);
                                 <td><?= e($tienda['terminos']) ?></td>
                                 <td class="text-nowrap">
                                     <a href="editar.php?id=<?= e($idUrl) ?>" class="btn btn-sm btn-outline-primary">Editar</a>
-                                    <!-- eliminar.php se implementará en la tarea 2.6 y mostrará una confirmación:
-                                         la eliminación nunca se hará por GET. -->
-                                    <a href="eliminar.php?id=<?= e($idUrl) ?>" class="btn btn-sm btn-outline-danger disabled"
-                                       role="button" aria-disabled="true" tabindex="-1" title="Disponible próximamente">Eliminar</a>
+                                    <!-- eliminar.php pide confirmación: la eliminación nunca se hace por GET. -->
+                                    <a href="eliminar.php?id=<?= e($idUrl) ?>" class="btn btn-sm btn-outline-danger">Eliminar</a>
                                 </td>
                             </tr>
                         <?php endforeach; ?>

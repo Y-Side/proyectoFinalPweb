@@ -203,6 +203,26 @@ $tiendas = $tienda->getAll();
   - Las tiendas originales y el checksum de las 11 tablas son idénticos, y siguen los 313 registros.
   - La revisión visual en un navegador sigue pendiente.
 
+### 4.6 Eliminación de tiendas (`views/tiendas/eliminar.php`)
+
+- **URL de ejemplo:** `http://127.0.0.1:8000/views/tiendas/eliminar.php?id=7066`. El botón Eliminar del listado ya está habilitado (`eliminar.php?id=` + `rawurlencode()`) y se quitó el aviso de funciones pendientes.
+- **Identificador:** mismo criterio que `editar.php`. Si no es válido, responde **400**. Si la tienda no existe, **404**. Si falla la conexión, **500** con un mensaje genérico. En los tres casos se ofrece "Volver al listado".
+- **Confirmación (GET):** muestra el identificador, el nombre, la dirección y la ciudad, la advertencia de que la operación es irreversible y un formulario **POST** con el token CSRF, el botón rojo "Eliminar tienda" y Cancelar. Un GET nunca elimina.
+- **POST:**
+  1. Valida el identificador y que la tienda exista. Si desapareció entre el GET y el POST, responde 404 con un mensaje.
+  2. Comprueba el CSRF: un token ausente, incorrecto, de otra sesión o como array da 400 y vuelve a mostrar la confirmación.
+  3. Llama a `TiendaController::delete($id)` con el id de la URL. La vista no repite la comprobación de referencias.
+  4. Si va bien, guarda `success_message` y redirige al listado con un 303.
+  5. Si falla, muestra el mensaje del controlador con el enlace al listado y no redirige.
+- **Restricción por referencias:** el controlador rechaza la eliminación si hay registros en `ventas`, `descuento` o `detalle_venta`, y no borra nada de otras tablas. Las **7 tiendas originales tienen referencias**, así que no se pueden eliminar desde la aplicación. Esta comprobación no equivale a una clave foránea (ver la sección 4.1).
+- **Pruebas (2026-12-03):** **solo HTTP** contra `php -S`, con la cookie de sesión. Dieron 32/32 PASS:
+  - Los 18 casos del enunciado, con las tiendas temporales `T601`/`T602`, eliminadas.
+  - 12 combinaciones de id inválido en GET y POST (400), POST a una tienda inexistente (404) y una tienda eliminada entre el GET y el POST (404).
+  - Repetir el POST tras eliminar da 404, y la eliminación de `7066` se rechaza sin redirigir.
+  - El error de conexión con `php -n` devuelve 500 en GET y POST.
+  - Las tiendas originales y el checksum de las 11 tablas son idénticos, y siguen los 313 registros.
+  - La revisión visual en un navegador sigue pendiente.
+
 ## 5. Reglas generales del proyecto
 
 1. Usar POO con **propiedades privadas**.
@@ -299,7 +319,7 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 - [x] 2.3 Implementar el listado.
 - [x] 2.4 Implementar la creación.
 - [x] 2.5 Implementar la edición.
-- [ ] 2.6 Implementar la eliminación.
+- [x] 2.6 Implementar la eliminación.
 - [ ] 2.7 Probar el CRUD completo.
 
 ### Fase 3 — CRUD de títulos
