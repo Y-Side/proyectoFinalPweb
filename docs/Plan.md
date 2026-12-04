@@ -90,7 +90,7 @@ BookManager/
 | `Titulo` | **Implementado (3.2).** CRUD de la tabla `titulos` con consultas preparadas y parámetros nombrados. Recibe el PDO por el constructor (`new Titulo($db)`). Tiene 10 propiedades privadas tipadas, una por columna (`precio` y `avance` `?float`, `totalVentas` `?int`, `contrato` `string`). Métodos: `getAll()` (con `LEFT JOIN publicadores` para `nombre_pub`, ordenado por título), `getById()`, `create()`, `update()` (no cambia la PK, sí el publicador), `delete()`, `exists()` y `hasReferences()`. Ver la sección 4.9 |
 | `Publicador` | **Implementado (3.1).** Solo consulta la tabla `publicadores` (`id_pub`, `nombre_pub`, `ciudad`, `estado`). Recibe el PDO por el constructor (`new Publicador($db)`). `getAll()` devuelve los publicadores ordenados por `nombre_pub`, para el selector de los formularios de títulos. `getById()` devuelve el publicador o `null`, para comprobar en el servidor que el `id_pub` elegido existe (no hay FK). Ver la sección 4.8 |
 | `TiendaController` | **Implementado (2.2).** Recibe un `Tienda` por el constructor (`new TiendaController(new Tienda($db))`), valida y normaliza los datos, coordina el CRUD y devuelve `['success', 'message', 'errors']`. No ejecuta SQL, no genera HTML y no lee `$_POST`/`$_GET`. Ver la sección 4.2 |
-| `TituloController` | Recibir los datos de los formularios, validarlos, invocar al modelo y preparar los mensajes de error o éxito |
+| `TituloController` | **Implementado (3.3).** Recibe `Titulo` y `Publicador` por el constructor (`new TituloController(new Titulo($db), new Publicador($db))`). Valida y normaliza los datos, comprueba que el publicador exista, coordina el CRUD y devuelve `['success', 'message', 'errors']`, igual que `TiendaController`. No ejecuta SQL, no genera HTML y no lee `$_POST`/`$_GET`. Ver la sección 4.10 |
 
 Las vistas solo muestran datos. Nunca ejecutan SQL.
 
@@ -287,6 +287,42 @@ $tiendas = $tienda->getAll();
   - Campos numéricos ausentes que quedan en NULL, `TypeError` con tipos incorrectos, caracteres especiales (`Ñandú`, `–`, `&`, `<`) e inyección SQL en el id.
   - El checksum de las 11 tablas es idéntico: 7 tiendas, 18 títulos, 3 publicadores y 313 registros.
 
+### 4.10 `TituloController` (tarea 3.3)
+
+| Método | Comportamiento |
+|---|---|
+| `index()` / `getById()` / `getPublicadores()` | Delegan en `Titulo::getAll()`, `Titulo::getById()` y `Publicador::getAll()`. Los errores de lectura **se propagan** |
+| `create($data)` | Valida (también que el publicador exista), normaliza, comprueba que el id no exista y llama a `create()`. Comprueba el valor devuelto |
+| `edit($id, $data)` | Comprueba que el título exista, valida y normaliza **sin** `id_titulo` (se usa siempre `$id`) y llama a `update()`. Guardar los mismos datos es válido |
+| `delete($id)` | Comprueba que exista y que no tenga referencias (`detalle_venta`, `titulo_autor`, `derechos`), llama a `delete()` y comprueba el resultado |
+
+**Validación** (`validate()`; todos los campos deben llegar como `string` UTF-8 válido, se aplica `trim()` y las longitudes se miden en caracteres, como en `TiendaController`):
+
+| Campo | Regla |
+|---|---|
+| `id_titulo` | Obligatorio al crear, ≤ 6 y único (comparación sin distinguir mayúsculas). Sin formato impuesto e inmutable al editar |
+| `titulo` | Obligatorio, ≤ 60 |
+| `tipo` | ≤ 15. Admite `''` |
+| `id_pub` | Obligatorio, ≤ 4 y existente según `Publicador::getById()`. Se conserva como texto: `0736` ≠ `736` |
+| `precio` / `avance` | Opcionales. Patrón `^\d+(\.\d*)?$` o `^\.\d+$`, con punto decimal y sin exponentes, `INF` ni comas. Finitos tras convertirlos, **sin signo negativo** (incluido `-0`) y 0 permitido |
+| `total_ventas` | Opcional. Entero sin decimales entre 0 y 2147483647; el máximo se compara como texto para evitar desbordamientos |
+| `notas` | Opcional, ≤ 255. Vacío se guarda como `''` |
+| `fecha_pub` | Obligatoria. Acepta `Y-m-d\TH:i`, `Y-m-d\TH:i:s` (`datetime-local`) o `Y-m-d H:i:s` (SQL). Debe ser una fecha real (`checkdate`), con hora válida y dentro del rango de DATETIME (1000-01-01 a 9999-12-31). Sin restricción de fechas futuras |
+| `contrato` | Obligatorio. Solo los textos `'0'` o `'1'`. No se usa `empty()`, para que `'0'` sea válido |
+
+**Normalización** (`normalize()`): solo pasan al modelo los 10 campos permitidos (9 al editar), sin espacios en los extremos.
+
+- `precio` y `avance` → `float`; `total_ventas` → `int`. Si están vacíos → `null`, **nunca 0**.
+- `fecha_pub` → `'Y-m-d H:i:s'`, conservando los segundos o añadiendo `:00`.
+- `contrato` y los identificadores se mantienen como texto.
+
+**Errores de base de datos** (captura de `PDOException` en las escrituras, mensaje genérico y detalle en `error_log()`): 1062 (id duplicado), 1366 y 3988 (caracteres que no existen en `latin1`).
+
+- **Pruebas (2026-12-03):** 59/59 PASS con un script temporal, ya eliminado, y los títulos temporales `ZT9001`–`ZT9004`, eliminados:
+  - Los 40 casos del enunciado.
+  - Comprobaciones adicionales: duplicado en minúsculas y de un original, `-0.0`, 11 formatos de precio inválidos y `1e400`, `.5`, `007` → 7, el máximo de INT, 12 fechas inválidas, año bisiesto, los límites del rango DATETIME, una fecha futura, 7 contratos inválidos, numéricos ausentes → NULL, UTF-8 inválido, caracteres cp1252 (`–`, `Ñ`) e inyección SQL en el id.
+  - El checksum de las 11 tablas es idéntico (7 tiendas, 18 títulos, 3 publicadores, 313 registros) y `MC3026` sigue existiendo.
+
 ## 5. Reglas generales del proyecto
 
 1. Usar POO con **propiedades privadas**.
@@ -392,7 +428,7 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 
 - [x] 3.1 Implementar el modelo `Publicador`.
 - [x] 3.2 Implementar el modelo `Titulo`.
-- [ ] 3.3 Implementar `TituloController`.
+- [x] 3.3 Implementar `TituloController`.
 - [ ] 3.4 Implementar el listado.
 - [ ] 3.5 Implementar la creación con selector de editoriales.
 - [ ] 3.6 Implementar la edición.
