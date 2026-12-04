@@ -88,7 +88,7 @@ BookManager/
 | `Database` | **Implementada (1.4).** Lee `config/database.local.php` en el constructor y `getConnection()` devuelve un PDO (`ERRMODE_EXCEPTION`, `FETCH_ASSOC`, sin emulación de sentencias preparadas, `utf8mb4`), reutilizado dentro de la misma instancia. No captura excepciones: las gestionan los controladores. Uso: `require_once __DIR__ . '/../config/Database.php'; $db = (new Database())->getConnection();` |
 | `Tienda` | **Implementada (2.1).** CRUD de la tabla `tiendas` con consultas preparadas y parámetros nombrados. Recibe el PDO por el constructor (`new Tienda($db)`) y no crea su propia conexión. Tiene 8 propiedades privadas, una por columna real (`idTienda`, `nombreTienda`, `direccTienda`, `ciudad`, `estado`, `pais`, `codPostal`, `terminos`), que se asignan con un método privado antes de `create()`/`update()`. Métodos: `getAll()` (ordenado por nombre), `getById()` (o `null`), `create()` (con el `id_tienda` manual), `update()` (no cambia la PK), `delete()` (`false` si no existe o tiene referencias), `exists()` y `hasReferences()` (comprueba `ventas`, `descuento` y `detalle_venta`). Ver la sección 4.1 |
 | `Titulo` | Propiedades privadas del libro, constructor, getters y métodos CRUD con consultas preparadas. El listado incluye `nombre_pub` mediante `JOIN` |
-| `Publicador` | Consultar las editoriales disponibles (`listar`, `existe`) para el selector de títulos |
+| `Publicador` | **Implementado (3.1).** Solo consulta la tabla `publicadores` (`id_pub`, `nombre_pub`, `ciudad`, `estado`). Recibe el PDO por el constructor (`new Publicador($db)`). `getAll()` devuelve los publicadores ordenados por `nombre_pub`, para el selector de los formularios de títulos. `getById()` devuelve el publicador o `null`, para comprobar en el servidor que el `id_pub` elegido existe (no hay FK). Ver la sección 4.8 |
 | `TiendaController` | **Implementado (2.2).** Recibe un `Tienda` por el constructor (`new TiendaController(new Tienda($db))`), valida y normaliza los datos, coordina el CRUD y devuelve `['success', 'message', 'errors']`. No ejecuta SQL, no genera HTML y no lee `$_POST`/`$_GET`. Ver la sección 4.2 |
 | `TituloController` | Recibir los datos de los formularios, validarlos, invocar al modelo y preparar los mensajes de error o éxito |
 
@@ -245,6 +245,21 @@ $tiendas = $tienda->getAll();
 - **Datos:** el checksum de las 11 tablas coincide antes y después. Hay 7 tiendas, 18 títulos, 3 publicadores y 313 registros, y no queda ningún registro temporal.
 - **Git:** `git diff --check` sin avisos, `.env` y `config/database.local.php` siguen ignorados y ningún archivo pendiente contiene contraseñas.
 
+### 4.8 Modelo `Publicador` (tarea 3.1)
+
+- **Esquema real**, igual en el SQL original y en la base importada: `publicadores`, MyISAM `latin1`, con `id_pub` VARCHAR(4) como PK, `nombre_pub` VARCHAR(30), `ciudad` VARCHAR(15) y `estado` VARCHAR(2), todos `NOT NULL` y sin valores por defecto. Tiene 3 registros: `0736` New Age Books, `0877` Binnet & Hardley y `1389` Algodata Infosystems.
+- **Diseño:** solo tiene la propiedad privada `$db` y los métodos `getAll()` y `getById()`, con `prepare()`/`execute()` y parámetros nombrados. No lleva propiedades por columna porque no escribe, y no tiene `create()`, `update()`, `delete()` ni controlador propio. Las excepciones de PDO se propagan.
+- **Uso en el CRUD de títulos:**
+  - Las vistas de crear y editar cargarán el `<select>` con `getAll()` (valor `id_pub`, texto `nombre_pub`).
+  - `TituloController` validará con `getById()` que el `id_pub` recibido existe antes de guardar.
+  - El listado de títulos mostrará el nombre del publicador con un `JOIN`.
+- **Pruebas (2026-12-03):** 14/14 PASS con un script temporal, ya eliminado:
+  - 3 publicadores ordenados por nombre, con las 4 columnas iguales al SQL original.
+  - `getById()` con IDs existentes e inexistentes. `0736` conserva el cero y `736` no lo encuentra.
+  - `Binnet & Hardley` se recupera intacto.
+  - 5 IDs con inyección SQL devuelven `null`.
+  - El checksum de las 11 tablas es idéntico y siguen los 313 registros.
+
 ## 5. Reglas generales del proyecto
 
 1. Usar POO con **propiedades privadas**.
@@ -348,7 +363,7 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 
 ### Fase 3 — CRUD de títulos
 
-- [ ] 3.1 Implementar el modelo `Publicador`.
+- [x] 3.1 Implementar el modelo `Publicador`.
 - [ ] 3.2 Implementar el modelo `Titulo`.
 - [ ] 3.3 Implementar `TituloController`.
 - [ ] 3.4 Implementar el listado.
