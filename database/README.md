@@ -63,7 +63,7 @@ docker exec -i bookmanager-mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h127.
 
 Las comillas simples hacen que las variables se resuelvan **dentro** del contenedor. La contraseña no aparece en la línea de comandos de Windows.
 
-En phpMyAdmin o InfinityFree: seleccione la base de datos asignada, que debe estar vacía, y use *Importar*. Con un cliente nativo:
+En producción (Alwaysdata, base `yeilenramos_bookmanager`) siga `docs/despliegue-alwaysdata.md`, secciones 4 a 6: confirme antes que la base es la de BookManager y que no tiene tablas, y no importe nunca sobre una base con datos. En phpMyAdmin: seleccione la base asignada y use *Importar* con el conjunto de caracteres `iso-8859-1`. Con un cliente nativo (`-p` pide la contraseña):
 
 ```bash
 mysql -h <HOST> -P <PUERTO> -u <USUARIO> -p <BASE_DE_DATOS> < database/dblibreria.sql

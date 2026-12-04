@@ -1,7 +1,7 @@
 # BookManager — Plan del proyecto
 
 **Sistema de gestión de librería** · Proyecto académico individual
-PHP 8.x (POO) · PDO · MySQL · Bootstrap 5 · Git/GitHub · InfinityFree
+PHP 8.x (POO) · PDO · MySQL · Bootstrap 5 · Git/GitHub · Alwaysdata
 
 > **Versión 2.0 (2026-12-03): arquitectura simplificada.** Sustituye al plan 1.0, que proponía MVC con servicios, entidades, validadores, excepciones, router propio, Composer y PHPUnit. Esa complejidad no es necesaria para cumplir los requerimientos ni la rúbrica de 20 puntos. El plan 1.0 se conserva fuera del repositorio en `../respaldos/Plan.original-2026-12-03.md`.
 
@@ -9,7 +9,7 @@ PHP 8.x (POO) · PDO · MySQL · Bootstrap 5 · Git/GitHub · InfinityFree
 
 ## 1. Objetivo
 
-Construir una aplicación web con un dashboard y dos CRUD completos, **tiendas** y **títulos**, sobre la base de datos `dblibreria`. El formulario de títulos tiene un selector de editoriales (`publicadores`). La aplicación se publica en InfinityFree.
+Construir una aplicación web con un dashboard y dos CRUD completos, **tiendas** y **títulos**, sobre la base de datos `dblibreria`. El formulario de títulos tiene un selector de editoriales (`publicadores`). La aplicación se publica en Alwaysdata (hasta la fase 4 se preveía InfinityFree).
 
 El objetivo es **cumplir los requerimientos y la rúbrica del profesor** con código claro y seguro, sin sobreingeniería.
 
@@ -72,10 +72,14 @@ BookManager/
 │   ├── Plan.md
 │   ├── modelo-datos.md
 │   ├── entorno-desarrollo.md
+│   ├── despliegue-alwaysdata.md
 │   └── evidencias/
+├── deploy/
+│   └── preparar-despliegue.ps1  ← paquete de despliegue con lista permitida (no se sube)
 ├── .env / .env.example    ← credenciales de Docker (MySQL local)
 ├── .gitignore
 ├── .htaccess
+├── .user.ini              ← ajustes de PHP de la aplicación (errores y sesión)
 ├── compose.yaml           ← MySQL 8.4 local (solo desarrollo)
 ├── index.php              ← dashboard / página de inicio
 └── README.md
@@ -679,6 +683,48 @@ $tiendas = $tienda->getAll();
   - `15-tiendas-movil.png`, `16-titulos-movil.png` y `17-menu-movil.png`.
 - **Checksums:** iguales a la 4.14 antes y después de todas las pruebas, con 7 tiendas, 18 títulos, 3 publicadores, 11 tablas, 313 registros y ningún temporal.
 
+### 4.21 Seguridad y preparación para Alwaysdata (tarea 5.1)
+
+- **Estado de Git al empezar:** rama `feature/dashboard` (`9c1d13f`, igual que `origin/feature/dashboard`, árbol limpio). La fase 4 **no** está en `main` (`2cd8e1d`) ni en `origin/main` (`cd53f21`, merge del PR #1 de la fase 3), y la rama `feature/deployment` no existe. No se cambió de rama ni se hizo merge: los cambios de la 5.1 quedan sin commit sobre `feature/dashboard`.
+- **Configuración de la base de datos** (`config/Database.php`):
+  - Si `php.ini` define `bookmanager.config_file`, se usa **solo** ese archivo, con la ruta absoluta de la configuración privada. Si falta, no se puede leer, no devuelve un array o le falta una clave obligatoria (`host`, `port` entero, `dbname`, `username`, `password`, `charset`), se lanza una `RuntimeException` sin rutas ni valores, y **nunca** se recurre a `database.local.php`.
+  - Sin la directiva (desarrollo), se usa `config/database.local.php` como antes.
+  - Se lee con `get_cfg_var()`, que solo consulta `php.ini`: no depende de `HTTP_HOST`, de GET ni de un `.user.ini`.
+  - Se eligió una directiva de `php.ini` en lugar de la variable de entorno `BOOKMANAGER_CONFIG_FILE` porque la documentación de Alwaysdata no describe variables de entorno ni `SetEnv` para PHP web, y sí un `php.ini` por sitio. La alternativa (un `database.local.php` en el servidor) y sus riesgos están en `docs/despliegue-alwaysdata.md`, sección 7.
+- **Precisión de DOUBLE:** `Titulo::doubleParam()` usa ahora `sprintf('%.17h')` (corrección mínima autorizada). `%g` depende de `LC_NUMERIC`: con una configuración regional de coma decimal enviaba `19,989999999999998`, y MySQL rechazaba el `INSERT` (`1265 Data truncated`). `%h` usa siempre el punto. En la configuración regional `C` ambos dan el mismo texto en 15 valores de prueba.
+- **Apache** (`.htaccess`):
+  - `Require all denied` en `models/`, `controllers/` e `includes/` (antes vacíos) y en `database/` y `docs/` (nuevos).
+  - El `.htaccess` raíz añade `Options -Indexes` y bloquea `.sql`, `.md`, respaldos (`.bak`, `.old`, `.orig`, `.save`, `.swp`, `~`), logs, scripts (`.ps1`, `.sh`, `.bat`), `.ini`, YAML, archivos comprimidos y `database.local.php`/`database.example.php`. Conserva las reglas anteriores para archivos ocultos, Docker y `.git/`.
+  - `views/.htaccess` solo tiene un comentario: las ocho vistas son puntos de entrada públicos. `index.php`, `dashboard.css` y `favicon.svg` no se bloquean.
+- **PHP** (`.user.ini`, nuevo): `display_errors=Off`, `log_errors=On`, `zend.exception_ignore_args=On`, sesión `BOOKMANAGERSID` con `use_strict_mode`, `HttpOnly` y `SameSite=Lax`. `session.cookie_secure` y `session.cookie_path=/bookmanager/` quedan comentados hasta verificar HTTPS y el sitio. `display_startup_errors` y `expose_php` van en el `php.ini` del sitio.
+- **Errores:** las 12 llamadas a `error_log()` registran solo la página o el controlador y el mensaje de la excepción. No se muestran SQL, trazas, rutas ni credenciales.
+- **Paquete de despliegue:** `deploy/preparar-despliegue.ps1` copia 28 archivos de una lista permitida a una carpeta temporal fuera del repositorio. Comprueba que no haya archivos prohibidos ni contraseñas locales (sin mostrarlas) y genera un manifiesto SHA-256. No se conecta al servidor.
+- **Documentación:** nueva `docs/despliegue-alwaysdata.md` con los datos confirmados de la cuenta (21 secciones: base de destino vacía, MariaDB, importación, verificación, configuración privada, PHP, paquete, SCP, actualizaciones, archivos privados en el servidor, logs, errores 500, respaldo y vuelta atrás). Se actualizaron a Alwaysdata las referencias de este plan, de `docs/entorno-desarrollo.md` y de `database/README.md` que describen el plan vigente. Las de la sección 17 de `entorno-desarrollo.md` (Composer, descartado) se conservan como historia.
+- **MariaDB:** solo revisión estática, sin una instancia de prueba. `dblibreria.sql` no tiene `CREATE DATABASE`, `USE`, `SET`, `DROP` ni sintaxis exclusiva de MySQL 8, y las consultas de los modelos son SQL estándar sin el nombre de la base. Pendiente de confirmar en la 5.3 y la 5.5. El archivo no se modificó (SHA-256 igual).
+- **Pruebas (2026-12-03), en local (PHP 8.3.37, MySQL 8.4): 62/62 PASS, más las comprobaciones del paquete.**
+  - **`Database` (12):**
+    - archivo local;
+    - archivo privado alternativo mediante la directiva, comprobado también con una contraseña errónea que da 1045 sin recurrir al local;
+    - directiva con un archivo inexistente, vacía o que apunta a una carpeta;
+    - configuración incompleta o con tipos inválidos (`dbname`, `port` como texto, `host` en blanco, `username` nulo);
+    - un archivo que no devuelve un array;
+    - ausencia de `database.local.php` sin directiva.
+  - **Precisión con configuración regional `es-ES` (8):** `19.99`, `0.30000000000000004`, 17 cifras, `0.000001`, `123456789012345.67`, valores grandes y pequeños, 0 y vacío → NULL, y guardar sin cambios, todo exacto. La misma prueba con `%.17g` falló 5 de 8.
+  - **HTTP bajo `/bookmanager/` (26):**
+    - router que simula el subdirectorio, con los ajustes de `.user.ini` pasados por `-d`;
+    - las seis páginas de entrada, conteos 7/18/3, cookie de sesión;
+    - enlaces sin dominio ni rutas desde la raíz;
+    - CSS y favicon, Bootstrap con SRI;
+    - CSRF ausente o inválido → 400;
+    - CRUD completo del temporal `Z951` con redirecciones 303 relativas;
+    - precio negativo, XSS escapado, `BU1032` protegido, 404 controlado;
+    - nada fuera del prefijo.
+  - **Errores (16, 8 por escenario):** seis páginas por GET, el POST de `tiendas/crear.php` y los avisos "No disponible" del dashboard, con PHP sin `pdo_mysql` y con la directiva apuntando a un archivo inexistente: HTTP 500, mensaje genérico, sin detalles internos. El log muestra el mensaje controlado sin la ruta.
+  - **Paquete:** 28 archivos exactos sin archivos privados; manifiesto verificado con `sha256sum -c` e idéntico con Windows PowerShell 5.1 y PowerShell 7; rechaza un destino dentro del repositorio o ya existente. Durante la prueba se corrigió el script: `Get-FileHash` no se cargaba en PowerShell 5.1 lanzado desde Git Bash, y el manifiesto tenía finales CRLF.
+  - **Credenciales:** las tres contraseñas locales no aparecen en ningún archivo versionable ni en los 26 commits de todas las ramas, y `.env` y `config/database.local.php` nunca se versionaron.
+  - **No probado en local:** `.htaccess` y `.user.ini` (`php -S` no los interpreta; no hay Apache local) y MariaDB. Quedan pendientes en la 5.3 y la 5.5.
+- **Datos:** temporales `Z951` y `ZZ9001`–`ZZ9006`, eliminados mediante el CRUD o en un `finally`, más los de la prueba de control con `%.17g` (dos registros, borrados en el `finally`). Checksums iguales a la 3.7 antes y después, con 7/18/3, 11 tablas, 313 registros y `MC3026` intacto.
+
 ## 5. Reglas generales del proyecto
 
 1. Usar POO con **propiedades privadas**.
@@ -719,7 +765,7 @@ $tiendas = $tienda->getAll();
 | RF-04 | CRUD de tiendas, con campos obligatorios, sin identificadores duplicados, con aviso si la tienda no existe y bloqueo de eliminaciones con referencias |
 | RF-05 | CRUD de títulos, con precio ≥ 0 o vacío, campos obligatorios, sin identificadores duplicados y bloqueo de eliminaciones con referencias |
 | RF-06 | Selector de editoriales cargado desde `publicadores`, con la editorial actual preseleccionada al editar |
-| RNF | PHP 8.x, POO, PDO preparado, Bootstrap 5 adaptable, sin credenciales expuestas, protección contra SQL injection, XSS y CSRF, GitHub e InfinityFree |
+| RNF | PHP 8.x, POO, PDO preparado, Bootstrap 5 adaptable, sin credenciales expuestas, protección contra SQL injection, XSS y CSRF, GitHub y Alwaysdata |
 
 ## 7. Base de datos
 
@@ -755,9 +801,10 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 | XSS | `htmlspecialchars($valor, ENT_QUOTES, 'UTF-8')` en toda salida |
 | CSRF | Token en `$_SESSION`, campo oculto en cada formulario POST, comparado con `hash_equals()` |
 | Escritura por GET | Crear, editar y eliminar solo por `POST` |
-| Credenciales | `config/database.local.php` (usuario `bookmanager_app`) y `.env` excluidos en `.gitignore`. `database.example.php` y `.env.example` solo tienen placeholders (ver `docs/entorno-desarrollo.md`, sección 13) |
-| Archivos internos | `config/.htaccess` con `Require all denied`, y `.htaccess` raíz que bloquea archivos ocultos (`.env`), `.git/` y archivos de Docker. Se agregarán reglas para `models/`, `controllers/`, `includes/` y `database/` en sus tareas. **Solo funciona en Apache**: se verificará en InfinityFree |
-| Errores | En producción no se muestran mensajes internos de PDO al usuario |
+| Credenciales | `config/database.local.php` (usuario `bookmanager_app`) y `.env` excluidos en `.gitignore`. `database.example.php` y `.env.example` solo tienen placeholders (ver `docs/entorno-desarrollo.md`, sección 13). En producción, archivo privado fuera de `www/` indicado por la directiva `bookmanager.config_file` de `php.ini` (sección 4.21) |
+| Archivos internos | `Require all denied` en `config/`, `models/`, `controllers/`, `includes/`, `database/` y `docs/`. El `.htaccess` raíz desactiva el listado de directorios y bloquea archivos ocultos (`.env`, `.user.ini`), `.git/`, Docker, SQL, Markdown, respaldos, logs y scripts. `views/`, `index.php` y `assets/` siguen públicos. **Solo funciona en Apache**: pendiente de verificar en Alwaysdata (5.5) |
+| Errores | En producción no se muestran mensajes internos de PDO al usuario. Respuesta 500 con mensaje genérico y detalle en el log; `display_errors`, `display_startup_errors` y `expose_php` desactivados en el `php.ini` del sitio |
+| Acceso | **Sin autenticación ni control de acceso** (fuera del alcance). CSRF no es autenticación: cualquiera con la URL puede usar los CRUD |
 
 ## 9. Plan de implementación
 
@@ -800,13 +847,13 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 - [x] 4.3 Implementar la página de inicio.
 - [x] 4.4 Unificar las vistas y la navegación.
 
-**Fase 4 completada (2026-12-03):** dashboard, componentes compartidos e integración de las ocho vistas CRUD, validados en navegador (secciones 4.17–4.20). Pendiente de commit.
+**Fase 4 completada (2026-12-03):** dashboard, componentes compartidos e integración de las ocho vistas CRUD, validados en navegador (secciones 4.17–4.20). Commits en la rama `feature/dashboard` (`be901e4`…`9c1d13f`), publicada en `origin`. **Pendiente de integrar en `main`** (comprobado en la 5.1).
 
 ### Fase 5 — Entrega
 
-- [ ] 5.1 Realizar las pruebas finales y la revisión de seguridad.
+- [x] 5.1 Realizar las pruebas finales y la revisión de seguridad (en local; lo que requiere Apache, MariaDB o el hosting queda para la 5.3–5.5, sección 4.21).
 - [ ] 5.2 Subir el proyecto a GitHub.
-- [ ] 5.3 Importar la base de datos en InfinityFree.
+- [ ] 5.3 Importar la base de datos en Alwaysdata.
 - [ ] 5.4 Desplegar la aplicación.
 - [ ] 5.5 Verificar la URL pública.
 - [ ] 5.6 Preparar el PDF de entrega (2-3 páginas).
@@ -826,24 +873,26 @@ Pruebas manuales documentadas con capturas en `docs/evidencias/`. Casos mínimos
 - Enviar un formulario sin token CSRF o con uno inválido → rechazado.
 - Escribir `<script>` en un campo de texto → se muestra escapado.
 
-## 11. Despliegue en InfinityFree
+## 11. Despliegue en Alwaysdata
 
-**Se suben a `htdocs/`:** `assets/`, `config/` (con un `database.local.php` que tenga las credenciales remotas, creado directamente en el servidor), `models/`, `controllers/`, `views/`, `includes/`, `.htaccess` e `index.php`.
+Procedimiento completo en `docs/despliegue-alwaysdata.md` (tarea 5.1). Sustituye al despliegue en InfinityFree previsto hasta la fase 4.
 
-**No se suben:** `.git/`, `docs/`, `database/`, `compose.yaml`, `.env`, `.env.example`, `.gitignore` ni `README.md`.
+- **Destino:** `https://yeilenramos.alwaysdata.net/bookmanager/`, en `/home/yeilenramos/www/bookmanager/`.
+- **Base de datos:** MariaDB, base y usuario `yeilenramos_bookmanager` en `mysql-yeilenramos.alwaysdata.net:3306`, charset `utf8mb4`. Ya existen. El nombre de la base sale de la configuración privada. En desarrollo sigue siendo `dblibreria`.
+- **Configuración:** `/home/yeilenramos/private/bookmanager/database.php`, fuera de `www/`, indicada por la directiva `bookmanager.config_file` del `php.ini` del sitio. No se sube `config/database.local.php`.
+- **Se suben** solo los 28 archivos de la lista permitida de `deploy/preparar-despliegue.ps1`: `index.php`, `.htaccess`, `.user.ini`, `config/` (`Database.php` y `.htaccess`), `models/`, `controllers/`, `includes/`, `views/`, `assets/css/dashboard.css` y `assets/img/favicon.svg`.
+- **No se suben:** `.git/`, `.env*`, `.gitignore`, `.gitattributes`, `config/database.local.php`, `config/database.example.php`, `database/`, `docs/`, `deploy/`, `compose.yaml`, `README.md` ni los marcadores vacíos de `assets/`.
 
 Pasos:
 
-1. Crear la cuenta y el sitio.
-2. Comprobar la versión de PHP y que PDO MySQL esté disponible.
-3. Crear la base de datos remota (el host **no** es `localhost`).
-4. Importar `dblibreria.sql` desde phpMyAdmin, seleccionando antes la base asignada.
-5. Subir los archivos.
-6. Crear la configuración remota.
-7. Desactivar la visualización de errores.
-8. Probar los dos CRUD y el selector.
-9. Comprobar que `config/` no es accesible por HTTP.
-10. Hacer capturas y publicar la URL en el `README.md`.
+1. Confirmar que la base de destino es `yeilenramos_bookmanager` y que está **vacía**, anotar la versión de MariaDB y comprobar MyISAM (5.3).
+2. Importar `dblibreria.sql` una sola vez y verificar 11 tablas y 313 registros (5.3).
+3. Crear la configuración privada y el `php.ini` del sitio, con PHP 8.3 y `pdo_mysql` (5.4).
+4. Preparar el paquete con el script y subirlo por SCP (5.4).
+5. Comprobar los archivos del servidor, las protecciones `.htaccess`, los dos CRUD y la URL pública (5.5).
+6. Hacer capturas sin credenciales y publicar la URL en el `README.md`.
+
+Las actualizaciones posteriores reemplazan solo el código y **no** reimportan la base de datos.
 
 ## 12. Entrega y rúbrica (20 puntos)
 
@@ -859,6 +908,6 @@ Pasos:
 
 1. Descripción, tecnologías y arquitectura POO.
 2. Capturas del dashboard y de los CRUD.
-3. Capturas de InfinityFree, la base de datos, el repositorio y la URL pública.
+3. Capturas de Alwaysdata, la base de datos, el repositorio y la URL pública.
 
 No incluir contraseñas ni credenciales en las capturas.

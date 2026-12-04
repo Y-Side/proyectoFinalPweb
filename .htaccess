@@ -1,14 +1,30 @@
 # BookManager: protección de archivos privados (Apache 2.4).
 # No contiene reglas de enrutamiento.
 # El servidor integrado de PHP (php -S) no interpreta este archivo.
+# Las carpetas internas (config/, models/, controllers/, includes/, database/, docs/)
+# tienen su propio .htaccess con "Require all denied".
 
-# Archivos ocultos: .env, .env.example, .gitignore, .htaccess, etc.
+# Sin listado de directorios. Requiere que el hosting permita "Options" en .htaccess
+# (AllowOverride Options). Si Apache responde 500 con "Options not allowed here", quite esta línea.
+Options -Indexes
+
+# Archivos ocultos: .env, .env.example, .gitignore, .htaccess, .user.ini, etc.
 <FilesMatch "^\.">
     Require all denied
 </FilesMatch>
 
 # Archivos de Docker
 <FilesMatch "^(compose|docker-compose)\.ya?ml$|^Dockerfile$|^\.dockerignore$">
+    Require all denied
+</FilesMatch>
+
+# Volcados SQL, documentación, respaldos, logs, scripts y archivos de configuración
+<FilesMatch "\.(sql|md|bak|backup|old|orig|save|swp|tmp|log|ps1|sh|bat|ini|yml|yaml|zip|tar|gz|zst)$|~$">
+    Require all denied
+</FilesMatch>
+
+# Configuraciones de la base de datos (también protegidas por config/.htaccess)
+<FilesMatch "^database\.(local|example)\.php$">
     Require all denied
 </FilesMatch>
 
