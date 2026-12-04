@@ -323,6 +323,37 @@ $tiendas = $tienda->getAll();
   - Comprobaciones adicionales: duplicado en minúsculas y de un original, `-0.0`, 11 formatos de precio inválidos y `1e400`, `.5`, `007` → 7, el máximo de INT, 12 fechas inválidas, año bisiesto, los límites del rango DATETIME, una fecha futura, 7 contratos inválidos, numéricos ausentes → NULL, UTF-8 inválido, caracteres cp1252 (`–`, `Ñ`) e inyección SQL en el id.
   - El checksum de las 11 tablas es idéntico (7 tiendas, 18 títulos, 3 publicadores, 313 registros) y `MC3026` sigue existiendo.
 
+### 4.11 Listado de títulos (`views/titulos/index.php`, tarea 3.4)
+
+- **URL local:** `http://127.0.0.1:8000/views/titulos/index.php`, con `php -S 127.0.0.1:8000` desde la raíz.
+- **Flujo:** `Database` → `Titulo` y `Publicador`, que comparten el mismo PDO → `TituloController::index()`. La vista no ejecuta SQL. Si la conexión o la consulta fallan, responde **HTTP 500** con una alerta genérica, sin tabla vacía, y el detalle va a `error_log()`.
+- **Interfaz:** mismo estilo y la misma Bootstrap 5.3.3 (CDN con SRI) que tiendas. Tiene el total de títulos, una tabla `table-responsive table-striped table-hover` con 10 columnas de datos más Acciones, y los mensajes de vacío y de error.
+- **Formato de los datos**, con las funciones de la propia vista. Todo se escapa con `htmlspecialchars(…, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')`:
+
+| Campo | Presentación |
+|---|---|
+| Publicador | `nombre_pub` del `LEFT JOIN`. Si es `NULL`: "Publicador no disponible (`id_pub`)" |
+| Precio | `NULL` → "Sin precio"; si tiene valor, `number_format(…, 2)`: `0` → `0.00`, `2.99` → `2.99`. Sin símbolo de moneda |
+| Avance | `NULL` → "—"; si tiene valor, 2 decimales (por ejemplo, `5,000.00`) |
+| Total de ventas | `NULL` → "—"; si tiene valor, el entero tal cual |
+| Notas | Texto escapado. Si están vacías, "—" |
+| Fecha de publicación | `d/m/Y H:i:s`. Si el formato recuperado no es `Y-m-d H:i:s` válido, se muestra el valor original sin reinterpretarlo |
+| Contrato | `'1'` → Sí, `'0'` → No. Cualquier otro valor se muestra tal cual, sin convertirlo en No |
+
+- **Botones pendientes:** Nuevo título (`crear.php`), Editar (`editar.php?id=…`) y Eliminar (`eliminar.php?id=…`) están **deshabilitados** con un aviso hasta las tareas 3.5–3.7. El id va codificado con `rawurlencode()`.
+- **Clave de sesión:** `titulo_success_message`. El listado la lee y la borra tras mostrarla. Las tareas 3.5, 3.6 y 3.7 deben guardar ahí su mensaje de éxito. Es distinta de `success_message`, la de tiendas, para no mezclar los mensajes de los dos módulos.
+- **Pruebas (2026-12-03):** 27/27 PASS con el HTML servido por `php -S` y analizado con DOM, más la revisión en **Chrome 158 headless** (1366×768 y 390×844):
+  - 18 filas en el mismo orden alfabético que `getAll()`, con el publicador correcto en cada fila.
+  - `MC3026` y `PC9999` muestran "Sin precio" y "—", sin ceros.
+  - Un 0 real (avance de `MC2222`) se muestra como `0.00`.
+  - Las 18 fechas tienen el formato correcto, y hay 16 Sí y 2 No.
+  - `Executive&#039;s` y `Binnet &amp; Hardley` están escapados, y los botones están deshabilitados.
+  - El error de conexión con `php -n` devuelve 500 genérico.
+  - El formateo aislado funciona: precio 0, fecha imposible y contrato desconocido.
+  - El checksum de las 11 tablas es idéntico.
+  - En Chrome se aplica Bootstrap, la página no desborda y no hay errores de consola.
+  - **Observación:** con 11 columnas, la tabla también se desplaza horizontalmente en 1366 px: Contrato y Acciones quedan a la derecha, dentro de `table-responsive`. Se revisará en la 3.8 y en la fase 4.
+
 ## 5. Reglas generales del proyecto
 
 1. Usar POO con **propiedades privadas**.
@@ -429,7 +460,7 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 - [x] 3.1 Implementar el modelo `Publicador`.
 - [x] 3.2 Implementar el modelo `Titulo`.
 - [x] 3.3 Implementar `TituloController`.
-- [ ] 3.4 Implementar el listado.
+- [x] 3.4 Implementar el listado.
 - [ ] 3.5 Implementar la creación con selector de editoriales.
 - [ ] 3.6 Implementar la edición.
 - [ ] 3.7 Implementar la eliminación.
