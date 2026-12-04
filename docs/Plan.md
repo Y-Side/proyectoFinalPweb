@@ -630,6 +630,55 @@ $tiendas = $tienda->getAll();
 - **Regresión e integridad:** los listados de tiendas y títulos funcionan. Checksums de las 11 tablas iguales a la 4.14 antes y después, con 7/18/3, 313 registros y ningún registro temporal.
 - **Evidencias:** `docs/evidencias/fase-4/05-dashboard-escritorio.png` y `06-dashboard-movil.png`.
 
+### 4.20 Vistas y navegación unificadas (tarea 4.4)
+
+- **Integración:** las ocho vistas CRUD (`views/tiendas/*.php` y `views/titulos/*.php`) usan ahora `includes/header.php` y `includes/footer.php`.
+  - Se quitó de cada vista solo la estructura que ahora aportan los componentes: `DOCTYPE`, `html`, `head` con viewport, título y Bootstrap CSS, y `body`.
+  - El contenedor `container-fluid py-4` pasó a ser `<div class="py-3">`, para no duplicar el relleno lateral de `<main>`.
+  - Cada vista define `$pageTitle` (el mismo título que antes), `$activePage` (`tiendas` o `titulos`, también en crear, editar y eliminar) y `$basePath = '../../'`.
+
+  Las variables se definen después de toda la lógica: sesión, CSRF, validación del id, consultas, códigos HTTP y redirecciones. Se conservan las funciones locales (`e()`, `formatDecimal()`, `datetimeLocalValue()`…).
+- **Funcionalidad conservada:**
+  - El HTML propio de las vistas en 12 estados GET se comparó antes y después de la integración: listados, formularios, editar y eliminar, y respuestas 400 y 404. Es **idéntico byte a byte** (normalizando el token CSRF), con los mismos códigos HTTP.
+  - `dashboard.css` no cambió y no se añadió JavaScript.
+- **Corrección mínima (defecto previo de la fase 2):** ante un error de conexión, `views/tiendas/index.php` y el POST de `views/tiendas/crear.php` mostraban el mensaje genérico pero respondían 200. Se añadió `http_response_code(500)` en sus dos `catch`, igual que en las vistas de títulos. El caso de `tiendas/crear.php` se comprobó mediante POST, porque su GET no consulta MySQL. Ni los modelos ni los controladores cambiaron.
+- **Navegación:**
+  - Las nueve páginas tienen la misma barra, el mismo menú (Inicio, Tiendas, Títulos) con el módulo activo y el mismo pie.
+  - Los formularios, los botones Cancelar y las redirecciones siguen con sus rutas relativas (`index.php`, `editar.php?id=…`).
+- **Favicon:** las nueve páginas enlazan `assets/img/favicon.svg`. En todo el recorrido no hubo **ninguna** petición a `favicon.ico`: el 404 de las fases anteriores desapareció.
+- **Pruebas (2026-12-03): 57/57 PASS.**
+  - **Recorrido en Chrome 158 headless (30 pruebas):**
+    - **Dashboard:** conteos 7/18/3; los cuatro accesos rápidos.
+    - **Tiendas:** 7 filas; alta del temporal `Z944` con mensaje de éxito; edición (id de solo lectura); cancelar y confirmar la eliminación; vuelven a ser 7.
+    - **Títulos:** 18 filas; alta del temporal `ZZ4401`, con el publicador de un selector dinámico de 3 opciones; edición con cambio de publicador; guardar sin cambios conserva `19.99`, `0.30000000000000004`, el 0 y los segundos de la fecha; cancelar y confirmar la eliminación; vuelven a ser 18.
+    - **Revisión de las nueve páginas** a 1366×768 y 390×844: estructura única, Bootstrap una vez con SRI, `dashboard.css`, `favicon.svg`, módulo activo, pie al fondo, sin desbordamiento, botones utilizables, y menú móvil que se abre y se cierra en cada página.
+    - **Tablas:** se desplazan dentro de `.table-responsive`.
+    - **Subdirectorio:** navegación completa bajo `/cursos/BookManager/`, con un POST de validación incluido, sin salir del prefijo.
+    - **Consola:** sin errores.
+  - **Seguridad y validación por HTTP (27 pruebas):**
+    - campos obligatorios con los valores conservados; ids duplicados (6380, BU1032);
+    - precio negativo rechazado, precio 0 aceptado y NULL conservado al editar sin cambios;
+    - publicador inexistente rechazado;
+    - ids inválidos 400 e inexistentes 404, conservando el dashboard;
+    - CSRF ausente, vacío o inválido → 400;
+    - un GET de `eliminar.php` no escribe nada;
+    - eliminación con referencias rechazada (6380, BU1032);
+    - redirecciones 303;
+    - el mensaje de éxito de títulos no aparece en tiendas y se muestra una sola vez;
+    - error de conexión (`php -n`) en las nueve páginas (en `tiendas/crear.php`, mediante POST): HTTP 500, con el dashboard y un mensaje genérico, sin detalles internos;
+    - sin avisos "headers already sent" en los logs.
+  - **Temporales:** `Z944`, `Z945`, `ZZ4401`, `ZZ4402` y `ZZ4403`, inexistentes antes de las pruebas. Se eliminaron mediante el CRUD, con una limpieza garantizada en un `finally` que no tuvo que borrar nada. `MC3026` no se tocó.
+  - **Fallos de las pruebas, corregidos en los scripts:**
+    - se esperaba que `tipo` fuera obligatorio, pero es opcional desde la fase 3;
+    - el GET de `tiendas/crear.php` no usa MySQL, así que el error de conexión se comprobó con un POST;
+    - los `required` de HTML5 impedían enviar el formulario vacío, y se usó `noValidate` solo para comprobar la validación del servidor.
+- **Revisión visual:** se revisaron las 11 capturas. El diseño es coherente con la plantilla aprobada, con espaciados uniformes, formularios en dos columnas en escritorio y en una en móvil, y mensajes visibles. No hizo falta ningún cambio visual.
+- **Evidencias** (en `docs/evidencias/fase-4/`; se conservan la 01 a la 06):
+  - `07-tiendas-listado.png`, `08-tiendas-crear.png`, `09-tiendas-editar.png` y `10-tiendas-eliminar.png`;
+  - `11-titulos-listado.png`, `12-titulos-crear.png`, `13-titulos-editar.png` y `14-titulos-eliminar.png`;
+  - `15-tiendas-movil.png`, `16-titulos-movil.png` y `17-menu-movil.png`.
+- **Checksums:** iguales a la 4.14 antes y después de todas las pruebas, con 7 tiendas, 18 títulos, 3 publicadores, 11 tablas, 313 registros y ningún temporal.
+
 ## 5. Reglas generales del proyecto
 
 1. Usar POO con **propiedades privadas**.
@@ -749,7 +798,9 @@ En la arquitectura simplificada, **las validaciones de D2, D5 y D6 se hacen en l
 - [x] 4.1 Integrar una plantilla Bootstrap 5.
 - [x] 4.2 Implementar header, sidebar y footer.
 - [x] 4.3 Implementar la página de inicio.
-- [ ] 4.4 Unificar las vistas y la navegación.
+- [x] 4.4 Unificar las vistas y la navegación.
+
+**Fase 4 completada (2026-12-03):** dashboard, componentes compartidos e integración de las ocho vistas CRUD, validados en navegador (secciones 4.17–4.20). Pendiente de commit.
 
 ### Fase 5 — Entrega
 
